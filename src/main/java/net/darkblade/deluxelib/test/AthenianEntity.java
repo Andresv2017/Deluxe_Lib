@@ -8,6 +8,7 @@ import net.darkblade.deluxelib.anim.SimpleAnimation;
 import net.darkblade.deluxelib.entity.ai.goal.AnimatableMeleeAttackGoal;
 import net.darkblade.deluxelib.entity.ai.pathing.DirectionalMoveControl;
 import net.darkblade.deluxelib.entity.ai.rotation.SmoothBodyRotationControl;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -83,8 +84,11 @@ public class AthenianEntity extends Monster implements IAnimateable {
         SimpleAnimation run         = new SimpleAnimation("run",          runData,         Loop.CYCLE, 0, 1, 0.5F);
         SimpleAnimation attack      = new SimpleAnimation("attack",       attackData,      Loop.ONCE,  0, 0, 0.5F);
         SimpleAnimation attackSlice = new SimpleAnimation("attack_slice", attackSliceData, Loop.ONCE,  0, 0, 0.744F);
-        attack.blockAdditive();
-        attackSlice.blockAdditive();
+        attack.blockAdditive()
+                .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
+        attackSlice.blockAdditive()
+                .onFrame(4, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
+
 
         walk.setPlayCondition(anim ->
             !this.isAggressive() &&

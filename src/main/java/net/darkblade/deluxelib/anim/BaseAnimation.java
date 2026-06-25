@@ -17,6 +17,11 @@ import net.darkblade.deluxelib.network.packet.AnimationSyncServerPacket;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 @Slf4j
 @Getter
@@ -49,6 +54,8 @@ public abstract class BaseAnimation implements IAnimation {
     @ToString.Include
     final int layer;
     IPlayCondition playCondition = anim -> true;
+    private final List<Consumer<LivingEntity>> startActions = new ArrayList<>();
+    private final Map<Integer, List<Consumer<LivingEntity>>> frameEvents = new HashMap<>();
 
     public BaseAnimation(@NotNull String name, @NotNull AnimData data, @NotNull Loop loop, int layer, int priority, float duration) {
         this.name = name;
@@ -61,6 +68,16 @@ public abstract class BaseAnimation implements IAnimation {
 
     public @NotNull BaseAnimation blockAdditive() {
         this.blocksAdditive = true;
+        return this;
+    }
+
+    public @NotNull BaseAnimation onStart(@NotNull Consumer<LivingEntity> action) {
+        this.startActions.add(action);
+        return this;
+    }
+
+    public @NotNull BaseAnimation onFrame(int atTick, @NotNull Consumer<LivingEntity> action) {
+        this.frameEvents.computeIfAbsent(atTick, k -> new ArrayList<>()).add(action);
         return this;
     }
 
@@ -87,6 +104,11 @@ public abstract class BaseAnimation implements IAnimation {
                 this.stop();
                 return;
             }
+        }
+        List<Consumer<LivingEntity>> events = this.frameEvents.get(this.tick);
+        if (events != null && this.animator != null && !this.animator.getEntity().level().isClientSide) {
+            LivingEntity entity = this.animator.getEntity();
+            events.forEach(e -> e.accept(entity));
         }
         this.tick++;
         if (--this.ticksRemaining <= 0) {
@@ -135,6 +157,10 @@ public abstract class BaseAnimation implements IAnimation {
         this.tick = 0;
         if (this.animator != null) {
             this.getData().start(this.animator.getEntity().tickCount);
+            if (!this.startActions.isEmpty() && !this.animator.getEntity().level().isClientSide) {
+                LivingEntity entity = this.animator.getEntity();
+                this.startActions.forEach(a -> a.accept(entity));
+            }
         } else {
             this.getData().reset();
         }
