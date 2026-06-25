@@ -1,0 +1,61 @@
+package net.darkblade.deluxelib.client.anim;
+
+import lombok.experimental.UtilityClass;
+import net.minecraft.client.animation.AnimationChannel;
+import net.minecraft.client.animation.AnimationDefinition;
+import net.minecraft.client.animation.Keyframe;
+import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.util.Mth;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+import org.jetbrains.annotations.NotNull;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@UtilityClass
+@OnlyIn(Dist.CLIENT)
+public class BlendAnimInterpolator {
+    public void apply(@NotNull HierarchicalModel<?> model, @NotNull List<AnimInstance> instances) {
+        float totalWeight = (float) instances.stream().mapToDouble(AnimInstance::weight).sum();
+        if (totalWeight <= 0.0F) {
+            return;
+        }
+        Map<String, Map<AnimationChannel.Target, Vector3f>> accumMap = new HashMap<>();
+        float invTotal = 1.0F / totalWeight;
+        for (AnimInstance ins : instances) {
+            processDefinition(ins, invTotal, accumMap);
+        }
+        accumMap.forEach((boneName, targets) -> {
+            model.getAnyDescendantWithName(boneName).ifPresent(part -> {
+                targets.forEach((target, vector) -> target.apply(part, vector));
+            });
+        });
+    }
+
+    private void processDefinition(@NotNull AnimInstance ins, float invTotal, @NotNull Map<String, Map<AnimationChannel.Target, Vector3f>> accumMap) {
+        float weight = ins.weight() * invTotal;
+        ins.def().boneAnimations().forEach((bone, channels) -> {
+            var targets = accumMap.computeIfAbsent(bone, k -> new HashMap<>());
+            for (AnimationChannel channel : channels) {
+                Vector3f vec = interpolate(channel, ins.def(), ins.accumulatedMs());
+                targets.computeIfAbsent(channel.target(), t -> new Vector3f()).add(vec.mul(weight));
+            }
+        });
+    }
+
+    private @NotNull Vector3f interpolate(@NotNull AnimationChannel channel, @NotNull AnimationDefinition def, long accumMs) {
+        Keyframe[] frames = channel.keyframes();
+        float time = accumMs / 1000.0F;
+        if (def.looping()) {
+            time %= def.lengthInSeconds();
+        }
+        float finalTime = time;
+        int i = Math.max(0, Mth.binarySearch(0, frames.length, idx -> finalTime <= frames[idx].timestamp()) - 1);
+        int j = Math.min(frames.length - 1, i + 1);
+        float alpha = (j != i) ? Mth.clamp((time - frames[i].timestamp()) / (frames[j].timestamp() - frames[i].timestamp()), 0.0F, 1.0F) : 0.0F;
+        return frames[i].interpolation().apply(new Vector3f(), alpha, frames, i, j, 1.0F);
+    }
+}
