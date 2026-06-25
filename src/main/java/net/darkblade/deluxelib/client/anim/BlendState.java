@@ -23,8 +23,6 @@ public class BlendState {
                 try {
                     IAnimation last = animator.getByName(this.lastAnim);
                     if (Objects.equals(currentName, this.prevAnim)) {
-                        // Reversed direction (e.g. walk→idle→walk): mirror the progress
-                        // instead of jumping to 0, so there's no visible blip.
                         this.prevAnim = this.lastAnim;
                         this.prevAccum = last.getData().getAccumulatedTime();
                         this.lastAnim = currentName;
