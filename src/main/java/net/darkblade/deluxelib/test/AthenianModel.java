@@ -2,9 +2,8 @@ package net.darkblade.deluxelib.test;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.darkblade.deluxelib.anim.IAnimateable;
-import net.darkblade.deluxelib.client.anim.AnimBlend;
-import net.darkblade.deluxelib.client.model.ModelUtils;
+import net.darkblade.deluxelib.client.rig.AnimContext;
+import net.darkblade.deluxelib.client.rig.Rig;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
@@ -20,10 +19,19 @@ public class AthenianModel extends HierarchicalModel<AthenianEntity> {
         new ResourceLocation("deluxelib", "athenian"), "main"
     );
 
+    private static final Rig<AthenianEntity, AthenianModel> RIG =
+        Rig.<AthenianEntity, AthenianModel>builder()
+            .resetPoses()
+            .keyframeBlend(200L, 0)
+            .lookAt(m -> m.head, 40f, 30f)
+            .build();
+
     private final ModelPart root;
+    public final ModelPart head;
 
     public AthenianModel(ModelPart root) {
         this.root = root;
+        this.head = root.getChild("root").getChild("spartan").getChild("waist").getChild("head");
     }
 
     public static LayerDefinition createBodyLayer() {
@@ -114,9 +122,9 @@ public class AthenianModel extends HierarchicalModel<AthenianEntity> {
     }
 
     @Override
-    public void setupAnim(AthenianEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
-        ModelUtils.resetPoses(this);
-        AnimBlend.applyBlended(this, ((IAnimateable) entity).getAnimator(), ageInTicks, 200L, 0);
+    public void setupAnim(AthenianEntity entity, float limbSwing, float limbSwingAmount,
+                          float ageInTicks, float netHeadYaw, float headPitch) {
+        RIG.apply(entity, this, AnimContext.of(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch));
     }
 
     @Override

@@ -21,6 +21,7 @@ public final class TestRegistry {
     public static final RegistryObject<EntityType<AthenianEntity>> ATHENIAN = ENTITY_TYPES.register("athenian",
         () -> EntityType.Builder.of(AthenianEntity::new, MobCategory.MONSTER)
             .sized(0.6F, 1.95F)
+            .clientTrackingRange(8)
             .build("athenian")
     );
 

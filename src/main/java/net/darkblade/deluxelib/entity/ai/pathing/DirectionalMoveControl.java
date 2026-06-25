@@ -30,8 +30,18 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
         if (this.operation == Operation.MOVE_TO) {
             double dx = this.wantedX - this.mob.getX();
             double dz = this.wantedZ - this.mob.getZ();
-            double distSqr = dx * dx + dz * dz;
+            double dy = this.wantedY - this.mob.getY();
+            double distSqr   = dx * dx + dz * dz;           // horizontal only — used for turning
+            double dist3DSqr = distSqr + dy * dy;            // 3D — used for "arrived" check
+
+            if (dist3DSqr < 2.5E-7) {                        // vanilla arrived threshold
+                this.mob.setSpeed(0.0F);
+                this.operation = Operation.WAIT;
+                return;
+            }
+
             if (distSqr > 1e-7) {
+                // Normal movement: face waypoint, scale speed by alignment angle
                 float targetYaw = yawTo(this.mob.getX(), this.mob.getZ(), this.wantedX, this.wantedZ);
                 float activeTurn = this.mob.isAggressive() && this.combatTurnSpeed > 0
                         ? this.combatTurnSpeed : this.turnSpeed;
@@ -41,11 +51,14 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
                 float speedFactor = Mth.clamp(1.0F - angleDiff / 90.0F, 0.0F, 1.0F);
                 double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
                 this.mob.setSpeed((float) (this.speedModifier * baseSpeed * speedFactor));
-                if (distSqr < 1e-3 || this.mob.getNavigation().isDone()) {
-                    this.mob.setSpeed(0.0F);
-                    this.operation = Operation.WAIT;
-                }
             } else {
+                // Horizontally aligned with waypoint but Y still pending (e.g. climbing a step) —
+                // keep full speed so the vanilla step-up physics can push the entity up.
+                double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
+                this.mob.setSpeed((float) (this.speedModifier * baseSpeed));
+            }
+
+            if (this.mob.getNavigation().isDone()) {
                 this.mob.setSpeed(0.0F);
                 this.operation = Operation.WAIT;
             }

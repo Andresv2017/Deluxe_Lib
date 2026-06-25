@@ -179,6 +179,13 @@ public class MobAnimator<T extends LivingEntity> {
         return current != EMPTY && current == anim;
     }
 
+    /** True when any currently-active animation has {@link BaseAnimation#blockAdditive()} set. */
+    public boolean isAdditiveBlocked() {
+        return this.layers.values().stream()
+                .map(AnimationLayer::getCurrent)
+                .anyMatch(a -> a instanceof BaseAnimation base && base.isBlocksAdditive());
+    }
+
     public boolean isAnyPlaying(@NotNull IAnimation... anims) {
         return Arrays.stream(anims).anyMatch(anim -> this.getByName(anim.getName()).isPlaying());
     }

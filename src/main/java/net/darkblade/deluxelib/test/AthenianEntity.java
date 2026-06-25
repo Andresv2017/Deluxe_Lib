@@ -12,8 +12,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Husk;
@@ -30,7 +32,9 @@ public class AthenianEntity extends Monster implements IAnimateable {
         this.animator = new MobAnimator<>(this);
         this.moveControl = new DirectionalMoveControl<>(this).setTurnSpeed(7.0F).setCombatTurnSpeed(15.0F);
         this.bodyRotationControl = new SmoothBodyRotationControl<>(this);
+        this.setMaxUpStep(1.0F);
     }
+
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
@@ -53,6 +57,7 @@ public class AthenianEntity extends Monster implements IAnimateable {
                 animator.play(animator.getByName(name));
             })
         );
+        this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
 
@@ -78,6 +83,8 @@ public class AthenianEntity extends Monster implements IAnimateable {
         SimpleAnimation run         = new SimpleAnimation("run",          runData,         Loop.CYCLE, 0, 1, 0.5F);
         SimpleAnimation attack      = new SimpleAnimation("attack",       attackData,      Loop.ONCE,  0, 0, 0.5F);
         SimpleAnimation attackSlice = new SimpleAnimation("attack_slice", attackSliceData, Loop.ONCE,  0, 0, 0.744F);
+        attack.blockAdditive();
+        attackSlice.blockAdditive();
 
         walk.setPlayCondition(anim ->
             !this.isAggressive() &&

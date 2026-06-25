@@ -17,8 +17,6 @@ import net.darkblade.deluxelib.network.packet.AnimationSyncServerPacket;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 
 @Slf4j
 @Getter
@@ -37,6 +35,7 @@ public abstract class BaseAnimation implements IAnimation {
     @ToString.Include
     final Loop loop;
     boolean canInterrupt = true;
+    boolean blocksAdditive = false;
     int ticksRemaining = 0;
     @ToString.Include
     boolean playing = false;
@@ -50,7 +49,6 @@ public abstract class BaseAnimation implements IAnimation {
     @ToString.Include
     final int layer;
     IPlayCondition playCondition = anim -> true;
-    final List<AnimationListener> listeners = new ArrayList<>();
 
     public BaseAnimation(@NotNull String name, @NotNull AnimData data, @NotNull Loop loop, int layer, int priority, float duration) {
         this.name = name;
@@ -61,8 +59,8 @@ public abstract class BaseAnimation implements IAnimation {
         this.priority = priority;
     }
 
-    public @NotNull BaseAnimation addListener(@NotNull AnimationListener listener) {
-        this.listeners.add(listener);
+    public @NotNull BaseAnimation blockAdditive() {
+        this.blocksAdditive = true;
         return this;
     }
 
@@ -90,7 +88,6 @@ public abstract class BaseAnimation implements IAnimation {
                 return;
             }
         }
-        this.listeners.forEach(listener -> listener.onTick(this, this.tick));
         this.tick++;
         if (--this.ticksRemaining <= 0) {
             if (this.loop == Loop.CYCLE && this.canPlay()) {
@@ -127,7 +124,6 @@ public abstract class BaseAnimation implements IAnimation {
         }
         this.playing = false;
         this.getData().stop();
-        this.listeners.forEach(listener -> listener.onEnd(this));
     }
 
     public void startInternal() {
@@ -142,7 +138,6 @@ public abstract class BaseAnimation implements IAnimation {
         } else {
             this.getData().reset();
         }
-        this.listeners.forEach(listener -> listener.onStart(this));
     }
 
     @Override
