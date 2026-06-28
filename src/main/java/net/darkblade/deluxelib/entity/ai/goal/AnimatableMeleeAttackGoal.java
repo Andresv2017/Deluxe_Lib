@@ -63,9 +63,6 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
         if (this.attackInterval > 0) this.attackInterval--;
         if (this.currentCooldownTicks > 0) this.currentCooldownTicks--;
         super.tick();
-        // Stop navigation only when the mob is horizontally in reach AND on the same level —
-        // using 3D distanceToSqr would halt navigation at the base of a ramp when the target
-        // is above reach height but within the 3D sphere.
         LivingEntity target = this.mob.getTarget();
         if (target != null) {
             double dx = target.getX() - this.mob.getX();
