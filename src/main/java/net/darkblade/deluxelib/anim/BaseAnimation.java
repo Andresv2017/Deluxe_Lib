@@ -96,23 +96,26 @@ public abstract class BaseAnimation implements IAnimation {
         if (!this.playing) {
             return;
         }
-        if (!this.canPlay()) {
+        // Play-condition interruption is server-authoritative only: conditions commonly read
+        // server-only AI state (e.g. a Goal's internal phase) that's never updated on the client
+        // copy of that state, so a client-side self-interrupt would fight the server's sync
+        // packets every tick (start from server, immediate self-stop from client, repeat).
+        // The client just renders whatever the server's sync packets tell it to play.
+        boolean clientSide = this.animator != null && this.animator.getEntity().level().isClientSide;
+        if (!clientSide && !this.canPlay()) {
             if (this.canInterrupt) {
-                if (this.animator != null) {
-                    this.syncStop(this.animator.getEntity());
-                }
                 this.stop();
                 return;
             }
         }
         List<Consumer<LivingEntity>> events = this.frameEvents.get(this.tick);
-        if (events != null && this.animator != null && !this.animator.getEntity().level().isClientSide) {
+        if (events != null && this.animator != null && !clientSide) {
             LivingEntity entity = this.animator.getEntity();
             events.forEach(e -> e.accept(entity));
         }
         this.tick++;
         if (--this.ticksRemaining <= 0) {
-            if (this.loop == Loop.CYCLE && this.canPlay()) {
+            if (this.loop == Loop.CYCLE && (clientSide || this.canPlay())) {
                 this.restartCycle();
             } else {
                 this.stop();

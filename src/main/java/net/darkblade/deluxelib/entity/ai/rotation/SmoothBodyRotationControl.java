@@ -41,6 +41,10 @@ public class SmoothBodyRotationControl<E extends Mob> extends BodyRotationContro
     private boolean isMoving() {
         double dx = entity.getX() - entity.xo;
         double dz = entity.getZ() - entity.zo;
-        return dx * dx + dz * dz > 2.5E-7;
+        // Threshold raised well above vanilla's bare "any motion" detector (2.5E-7) — that's too
+        // sensitive for picking which rotation source to follow, and sub-pixel physics settling
+        // (ground snapping, collision micro-corrections) was flipping it every other tick, making
+        // the body alternate between chasing yRot and yHeadRot — visible as constant trembling.
+        return dx * dx + dz * dz > 1.0E-3;
     }
 }
