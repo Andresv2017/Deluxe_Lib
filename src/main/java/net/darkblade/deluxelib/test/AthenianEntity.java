@@ -1,18 +1,14 @@
 package net.darkblade.deluxelib.test;
 
-import net.darkblade.deluxelib.DeluxeLib;
 import net.darkblade.deluxelib.anim.AnimData;
-import net.darkblade.deluxelib.anim.IAnimateable;
 import net.darkblade.deluxelib.anim.Loop;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.darkblade.deluxelib.anim.SimpleAnimation;
+import net.darkblade.deluxelib.entity.GuardingMeleeEntity;
 import net.darkblade.deluxelib.entity.ai.goal.GuardedMeleeAttackGoal;
 import net.darkblade.deluxelib.entity.ai.pathing.DirectionalMoveControl;
 import net.darkblade.deluxelib.entity.ai.rotation.SmoothBodyRotationControl;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -25,20 +21,13 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraftforge.event.entity.ProjectileImpactEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-public class AthenianEntity extends Monster implements IAnimateable {
+public class AthenianEntity extends GuardingMeleeEntity {
 
     private final MobAnimator<AthenianEntity> animator;
     private boolean nextAttackIsSlice = false;
-    private GuardedMeleeAttackGoal guardGoal;
 
     public AthenianEntity(EntityType<? extends AthenianEntity> type, Level level) {
         super(type, level);
@@ -71,7 +60,7 @@ public class AthenianEntity extends Monster implements IAnimateable {
                 boolean useSlice = this.nextAttackIsSlice;
                 this.nextAttackIsSlice = !this.nextAttackIsSlice;
                 animator.play(animator.getByName(useSlice ? "attack_slice" : "attack"));
-                return useSlice ? 15 : 10; // attack_slice = 0.744s, attack = 0.5s
+                return useSlice ? 15 : 10;
             });
         this.goalSelector.addGoal(1, this.guardGoal);
         this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
@@ -85,57 +74,6 @@ public class AthenianEntity extends Monster implements IAnimateable {
     @Override
     public @NotNull MobAnimator<AthenianEntity> getAnimator() {
         return this.animator;
-    }
-
-    /** Half-width of the shield's blocking arc, in degrees either side of facing. */
-    private static final float SHIELD_ARC_DEGREES = 75.0F;
-
-    /** True while guarding and {@code source} is within the shield's frontal arc. Hits from
-     *  behind or the flanks aren't covered — circling around the shield still works. */
-    public boolean isGuardingFrontal(@Nullable Entity source) {
-        if (this.guardGoal == null || !this.guardGoal.isGuarding() || source == null) {
-            return false;
-        }
-        double dx = source.getX() - this.getX();
-        double dz = source.getZ() - this.getZ();
-        if (dx * dx + dz * dz < 1.0E-4) {
-            return false;
-        }
-        float angleToSource = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
-        float diff = Math.abs(Mth.wrapDegrees(angleToSource - this.getYRot()));
-        return diff <= SHIELD_ARC_DEGREES;
-    }
-
-    @Override
-    public boolean hurt(@NotNull DamageSource source, float amount) {
-        if (this.isGuardingFrontal(source.getEntity())) {
-            this.level().playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK,
-                    this.getSoundSource(), 1.0F, 0.9F + this.random.nextFloat() * 0.2F);
-            return false;
-        }
-        return super.hurt(source, amount);
-    }
-
-    @Mod.EventBusSubscriber(modid = DeluxeLib.ID)
-    public static final class ShieldEvents {
-        @SubscribeEvent
-        public static void onProjectileImpact(@NotNull ProjectileImpactEvent event) {
-            Projectile projectile = event.getProjectile();
-            if (!(event.getRayTraceResult() instanceof EntityHitResult hit)) {
-                return;
-            }
-            if (!(hit.getEntity() instanceof AthenianEntity athenian) || athenian.level().isClientSide) {
-                return;
-            }
-            if (!athenian.isGuardingFrontal(projectile)) {
-                return;
-            }
-            event.setCanceled(true);
-            projectile.setDeltaMovement(0.0, -0.05, 0.0);
-            projectile.hasImpulse = true;
-            athenian.level().playSound(null, athenian.blockPosition(), SoundEvents.SHIELD_BLOCK,
-                    athenian.getSoundSource(), 1.0F, 1.1F + athenian.random.nextFloat() * 0.2F);
-        }
     }
 
     @Override
@@ -171,11 +109,6 @@ public class AthenianEntity extends Monster implements IAnimateable {
             this.isAggressive() && (this.guardGoal == null || !this.guardGoal.isGuarding())
                 && this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7
         );
-        // guard_left/guard_right are time-based stepping loops, not tied to real translation —
-        // without a movement check the legs keep cycling even while the navigation waypoint has
-        // already been reached and the body is genuinely standing still. "guard" (no stepping,
-        // shield just held up) covers the raise beat AND any other moment the mob is guarding
-        // but not actually moving.
         guard.setPlayCondition(anim ->
             this.guardGoal != null && this.guardGoal.isGuarding()
                 && (this.guardGoal.isRaisingGuard() || this.getDeltaMovement().horizontalDistanceSqr() <= 2.5E-7)
