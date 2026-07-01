@@ -11,7 +11,7 @@ import java.util.Map;
 
 @FieldDefaults(level = AccessLevel.PUBLIC, makeFinal = true)
 @RequiredArgsConstructor
-public final class AnimationLayer {
+public final class BlendLayer {
     int id;
     Map<String, IAnimation> anims = new LinkedHashMap<>();
 

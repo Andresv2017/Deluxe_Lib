@@ -25,6 +25,13 @@ public final class TestRegistry {
             .build("athenian")
     );
 
+    public static final RegistryObject<EntityType<ArpyEntity>> ARPY = ENTITY_TYPES.register("arpy",
+        () -> EntityType.Builder.<ArpyEntity>of(ArpyEntity::new, MobCategory.MONSTER)
+            .sized(1.4F, 1.4F)
+            .clientTrackingRange(8)
+            .build("arpy")
+    );
+
     public static void register(IEventBus bus) {
         ENTITY_TYPES.register(bus);
     }
@@ -34,6 +41,7 @@ public final class TestRegistry {
         @SubscribeEvent
         public static void onAttributes(EntityAttributeCreationEvent event) {
             event.put(ATHENIAN.get(), AthenianEntity.createAttributes().build());
+            event.put(ARPY.get(), ArpyEntity.createAttributes().build());
         }
     }
 
@@ -42,11 +50,13 @@ public final class TestRegistry {
         @SubscribeEvent
         public static void onRegisterLayers(EntityRenderersEvent.RegisterLayerDefinitions event) {
             event.registerLayerDefinition(AthenianModel.LAYER_LOCATION, AthenianModel::createBodyLayer);
+            event.registerLayerDefinition(ArpyModel.LAYER_LOCATION, ArpyModel::createBodyLayer);
         }
 
         @SubscribeEvent
         public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(ATHENIAN.get(), AthenianRenderer::new);
+            event.registerEntityRenderer(ARPY.get(), ArpyRenderer::new);
         }
     }
 

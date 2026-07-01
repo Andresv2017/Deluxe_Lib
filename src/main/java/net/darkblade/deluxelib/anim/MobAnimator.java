@@ -43,7 +43,7 @@ public class MobAnimator<T extends LivingEntity> {
     };
     public static final BaseAnimation EMPTY = EmptyAnimation.INSTANCE;
     T entity;
-    Map<Integer, AnimationLayer> layers = new LinkedHashMap<>();
+    Map<Integer, BlendLayer> layers = new LinkedHashMap<>();
     Map<String, Object> walkRegistry = new LinkedHashMap<>();
     @NonFinal
     @Getter
@@ -59,7 +59,7 @@ public class MobAnimator<T extends LivingEntity> {
     public @NotNull MobAnimator<T> register(IAnimation @NotNull ... anims) {
         for (IAnimation anim : anims) {
             int layerId = anim.getLayer();
-            AnimationLayer layer = this.layers.computeIfAbsent(layerId, AnimationLayer::new);
+            BlendLayer layer = this.layers.computeIfAbsent(layerId, BlendLayer::new);
             layer.anims.put(anim.getName(), anim);
             if (anim instanceof BaseAnimation base) {
                 base.attachAnimator(this);
@@ -75,7 +75,7 @@ public class MobAnimator<T extends LivingEntity> {
     }
 
     public @NotNull IAnimation getByName(String name) {
-        for (AnimationLayer layer : this.layers.values()) {
+        for (BlendLayer layer : this.layers.values()) {
             IAnimation anim = layer.anims.get(name);
             if (anim != null) {
                 return anim;
@@ -89,7 +89,7 @@ public class MobAnimator<T extends LivingEntity> {
     }
 
     public @NotNull IAnimation getCurrent(int layer) {
-        AnimationLayer l = this.layers.get(layer);
+        BlendLayer l = this.layers.get(layer);
         return l != null ? l.getCurrent() : EMPTY;
     }
 
@@ -100,7 +100,7 @@ public class MobAnimator<T extends LivingEntity> {
     public void tick(int tickCount) {
         ProfilerFiller profiler = this.entity.level().getProfiler();
         profiler.push("mobAnimator");
-        for (AnimationLayer layer : this.layers.values()) {
+        for (BlendLayer layer : this.layers.values()) {
             profiler.push("layer" + layer.id);
             for (IAnimation anim : layer.anims.values()) {
                 if (anim.isPlaying()) {
@@ -132,7 +132,7 @@ public class MobAnimator<T extends LivingEntity> {
     public boolean play(@NotNull IAnimation animation) {
         IAnimation anim = this.getByName(animation.getName());
         int layerId = anim.getLayer();
-        AnimationLayer layer = this.layers.get(layerId);
+        BlendLayer layer = this.layers.get(layerId);
         if (layer != null && anim != EMPTY) {
             if (anim.canPlay() && !anim.isPlaying()) {
                 for (IAnimation a : layer.anims.values()) {
@@ -182,7 +182,7 @@ public class MobAnimator<T extends LivingEntity> {
     /** True when any currently-active animation has {@link BaseAnimation#blockAdditive()} set. */
     public boolean isAdditiveBlocked() {
         return this.layers.values().stream()
-                .map(AnimationLayer::getCurrent)
+                .map(BlendLayer::getCurrent)
                 .anyMatch(a -> a instanceof BaseAnimation base && base.isBlocksAdditive());
     }
 
@@ -191,7 +191,7 @@ public class MobAnimator<T extends LivingEntity> {
     }
 
     public void resetAll() {
-        for (AnimationLayer layer : this.layers.values()) {
+        for (BlendLayer layer : this.layers.values()) {
             for (IAnimation anim : layer.anims.values()) {
                 if (anim instanceof BaseAnimation base) {
                     base.setPlaying(false);
