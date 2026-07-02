@@ -25,6 +25,13 @@ public final class TestRegistry {
             .build("athenian")
     );
 
+    public static final RegistryObject<EntityType<SpartanEntity>> SPARTAN = ENTITY_TYPES.register("spartan",
+            () -> EntityType.Builder.of(SpartanEntity::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.95F)
+                    .clientTrackingRange(8)
+                    .build("athenian")
+    );
+
     public static final RegistryObject<EntityType<ArpyEntity>> ARPY = ENTITY_TYPES.register("arpy",
         () -> EntityType.Builder.<ArpyEntity>of(ArpyEntity::new, MobCategory.MONSTER)
             .sized(1.4F, 1.4F)
@@ -42,6 +49,7 @@ public final class TestRegistry {
         public static void onAttributes(EntityAttributeCreationEvent event) {
             event.put(ATHENIAN.get(), AthenianEntity.createAttributes().build());
             event.put(ARPY.get(), ArpyEntity.createAttributes().build());
+            event.put(SPARTAN.get(), SpartanEntity.createAttributes().build());
         }
     }
 
@@ -51,12 +59,14 @@ public final class TestRegistry {
         public static void onRegisterLayers(EntityRenderersEvent.RegisterLayerDefinitions event) {
             event.registerLayerDefinition(AthenianModel.LAYER_LOCATION, AthenianModel::createBodyLayer);
             event.registerLayerDefinition(ArpyModel.LAYER_LOCATION, ArpyModel::createBodyLayer);
+            event.registerLayerDefinition(SpartanModel.LAYER_LOCATION, SpartanModel::createBodyLayer);
         }
 
         @SubscribeEvent
         public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(ATHENIAN.get(), AthenianRenderer::new);
             event.registerEntityRenderer(ARPY.get(), ArpyRenderer::new);
+            event.registerEntityRenderer(SPARTAN.get(), SpartanRenderer::new);
         }
     }
 

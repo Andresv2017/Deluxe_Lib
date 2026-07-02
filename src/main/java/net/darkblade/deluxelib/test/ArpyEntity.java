@@ -2,6 +2,8 @@ package net.darkblade.deluxelib.test;
 
 import net.darkblade.deluxelib.anim.*;
 import net.darkblade.deluxelib.entity.AbstractFlyingEntity;
+import net.darkblade.deluxelib.entity.IArmoredEntity;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -14,9 +16,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
-public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<ArpyEntity> {
+public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<ArpyEntity>, IArmoredEntity {
 
     private static final EntityDataAccessor<Boolean> DATA_IS_DIVING =
+            SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> IS_ARMORED =
             SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);
 
     private final MobAnimator<ArpyEntity> animator = new MobAnimator<>(this);
@@ -43,7 +47,28 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     protected void defineSynchedData() {
         super.defineSynchedData();
         this.entityData.define(DATA_IS_DIVING, false);
+        this.entityData.define(IS_ARMORED, false);
     }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("Armored", this.isArmored());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("Armored")) {
+            this.setArmored(tag.getBoolean("Armored"));
+        }
+    }
+
+    @Override
+    public boolean isArmored() {return this.entityData.get(IS_ARMORED);}
+
+    @Override
+    public void setArmored(boolean armored) {this.entityData.set(IS_ARMORED, armored);}
 
     public boolean isDiving() { return this.entityData.get(DATA_IS_DIVING); }
     public void setDiving(boolean v) { this.entityData.set(DATA_IS_DIVING, v); }

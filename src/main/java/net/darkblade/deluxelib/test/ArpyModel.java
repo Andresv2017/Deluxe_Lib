@@ -17,6 +17,7 @@ import org.jetbrains.annotations.NotNull;
 
 @OnlyIn(Dist.CLIENT)
 public class ArpyModel extends HierarchicalModel<ArpyEntity> {
+
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation("deluxelib", "arpy"), "main");
 
@@ -28,7 +29,7 @@ public class ArpyModel extends HierarchicalModel<ArpyEntity> {
                     .build();
 
     private final ModelPart root;
-    private final ModelPart arpy;   // top-level body group — receives flight pitch/roll
+    private final ModelPart arpy;
     public final ModelPart head;
 
     public ArpyModel(ModelPart root) {

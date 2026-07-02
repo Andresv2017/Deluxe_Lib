@@ -3,20 +3,18 @@ package net.darkblade.deluxelib.test;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import org.jetbrains.annotations.NotNull;
 
-@OnlyIn(Dist.CLIENT)
 public class ArpyRenderer extends MobRenderer<ArpyEntity, ArpyModel> {
-    private static final ResourceLocation TEXTURE = new ResourceLocation("deluxelib", "textures/entity/arpy.png");
+
+    private static final ResourceLocation TEXTURE_NORMAL = new ResourceLocation("deluxelib", "textures/entity/arpy.png");
+    private static final ResourceLocation TEXTURE_ARMORED = new ResourceLocation("deluxelib", "textures/entity/arpy_armored.png");
 
     public ArpyRenderer(EntityRendererProvider.Context context) {
-        super(context, new ArpyModel(context.bakeLayer(ArpyModel.LAYER_LOCATION)), 0.5F);
+        super(context, new ArpyModel(context.bakeLayer(ArpyModel.LAYER_LOCATION)), 0.5f);
     }
 
     @Override
-    public @NotNull ResourceLocation getTextureLocation(@NotNull ArpyEntity entity) {
-        return TEXTURE;
+    public ResourceLocation getTextureLocation(ArpyEntity entity) {
+        return entity.isArmored() ? TEXTURE_ARMORED : TEXTURE_NORMAL;
     }
 }
