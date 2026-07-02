@@ -219,7 +219,6 @@ public abstract class AbstractFlyingEntity extends Monster {
         this.flightDurationTimer = 0;
         this.maxFlightTicks = computeMaxFlightTicks();
         this.resetFallDistance();
-        // Initial upward kick — TakeoffGoal.tick() sustains the lift throughout the animation
         this.setDeltaMovement(0, getTakeoffLiftSpeed() * 3.0, 0);
         onTakeoffBegin();
     }
@@ -231,13 +230,9 @@ public abstract class AbstractFlyingEntity extends Monster {
 
     protected void beginLanding() {
         setLanding(true);
-        // Switch to ground move control now so FlyingMoveControl (hoversInPlace) can no longer
-        // scale() or counteract the manual descent velocity set each tick by LandingGoal.
         switchToGroundNav();
         this.navigation.stop();
-        this.resetFallDistance(); // prevents accumulated flight fall distance from causing damage
-        // noGravity stays true — LandingGoal controls descent velocity.
-        // Gravity is restored in completeLanding() once the entity is on the ground.
+        this.resetFallDistance();
         onLandingBegin();
     }
 
@@ -246,7 +241,7 @@ public abstract class AbstractFlyingEntity extends Monster {
         setFlying(false);
         this.setNoGravity(false);
         this.resetFallDistance();
-        this.setDeltaMovement(Vec3.ZERO); // stop any residual downward motion
+        this.setDeltaMovement(Vec3.ZERO);
         switchToGroundNav();
         this.groundRestTimer = computeGroundRestTicks();
         this.smoothedHorizontalSpeed = 0;

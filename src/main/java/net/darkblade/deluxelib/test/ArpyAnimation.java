@@ -4,8 +4,6 @@ import net.minecraft.client.animation.AnimationChannel;
 import net.minecraft.client.animation.AnimationDefinition;
 import net.minecraft.client.animation.Keyframe;
 import net.minecraft.client.animation.KeyframeAnimations;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 
 public class ArpyAnimation {
 
@@ -827,12 +825,12 @@ public class ArpyAnimation {
                 .addAnimation("head", new AnimationChannel(AnimationChannel.Targets.POSITION,
                         new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
                         new Keyframe(0.1281F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.2562F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.3843F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.5124F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.2562F, KeyframeAnimations.posVec(0.0F, 0.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.3843F, KeyframeAnimations.posVec(0.0F, 0.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.5124F, KeyframeAnimations.posVec(0.0F, 1.7F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
                         new Keyframe(0.6405F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.7686F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.8967F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.7686F, KeyframeAnimations.posVec(0.0F, 0.9F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.8967F, KeyframeAnimations.posVec(0.0F, 0.2F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
                         new Keyframe(1.0248F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM)
                 ))
                 .addAnimation("arm", new AnimationChannel(AnimationChannel.Targets.ROTATION,
@@ -1059,12 +1057,12 @@ public class ArpyAnimation {
                 .addAnimation("head", new AnimationChannel(AnimationChannel.Targets.POSITION,
                         new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
                         new Keyframe(0.1281F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.2562F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.3843F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.5124F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.2562F, KeyframeAnimations.posVec(0.0F, 0.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.3843F, KeyframeAnimations.posVec(0.0F, 0.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.5124F, KeyframeAnimations.posVec(0.0F, 1.7F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
                         new Keyframe(0.6405F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.7686F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
-                        new Keyframe(0.8967F, KeyframeAnimations.posVec(0.0F, 2.0F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.7686F, KeyframeAnimations.posVec(0.0F, 0.9F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
+                        new Keyframe(0.8967F, KeyframeAnimations.posVec(0.0F, 0.2F, -7.0F), AnimationChannel.Interpolations.CATMULLROM),
                         new Keyframe(1.0248F, KeyframeAnimations.posVec(0.0F, 2.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM)
                 ))
                 .addAnimation("arm", new AnimationChannel(AnimationChannel.Targets.ROTATION,

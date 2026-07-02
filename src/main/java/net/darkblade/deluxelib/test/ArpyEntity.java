@@ -16,7 +16,6 @@ import org.jetbrains.annotations.NotNull;
 
 public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<ArpyEntity> {
 
-    /** Arpy-specific: dive attack state (not part of the base flying system). */
     private static final EntityDataAccessor<Boolean> DATA_IS_DIVING =
             SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -56,22 +55,22 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     protected double getMinFlightAltitude() { return 6.0; }
 
     @Override
-    protected double getMaxFlightY() { return 70.0; }
+    protected double getMaxFlightY() { return 20.0; }
 
     @Override
     protected double getWanderHorizontalRadius() { return 24.0; }
 
     @Override
-    protected int computeGroundRestTicks() { return 60 + this.random.nextInt(80); }
+    protected int computeGroundRestTicks() { return 120 + this.random.nextInt(80); }
 
     @Override
-    protected int computeMaxFlightTicks() { return 160 + this.random.nextInt(160); }
+    protected int computeMaxFlightTicks() { return 200 + this.random.nextInt(160); }
 
     @Override
     protected double getLandingDescentSpeed() { return 0.06; }
 
     @Override
-    protected double getTakeoffLiftSpeed() { return 0.09; }
+    protected double getTakeoffLiftSpeed() { return 0.08; }
 
     /**
      * Trigger the landing animation when ~0.8 blocks above the ground.
@@ -79,7 +78,7 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
      * so the 0.5 s landing animation finishes just as the entity hits the ground.
      */
     @Override
-    protected double getLandingApproachAltitude() { return 0.8; }
+    protected double getLandingApproachAltitude() { return 0.75; }
 
     // -----------------------------------------------------------------------
     // Animation hooks — called by AbstractFlyingEntity at lifecycle transitions
@@ -96,10 +95,6 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
 
     @Override
     protected void onLandingComplete() {
-        // completeLanding() already set isFlying=false and deltaMovement=ZERO,
-        // so idle_ground.canPlay() is true right now. Kick-starting it here avoids
-        // a 1-tick T-pose gap (MobAnimator.tick runs before aiStep each tick).
-        // If landing is still playing it gets stopped by play()'s priority sweep.
         this.animator.play(this.animator.getByName("idle_ground"));
     }
 
