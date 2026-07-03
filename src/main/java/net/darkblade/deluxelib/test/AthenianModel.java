@@ -22,7 +22,7 @@ public class AthenianModel extends HierarchicalModel<AthenianEntity> {
     private static final Rig<AthenianEntity, AthenianModel> RIG =
         Rig.<AthenianEntity, AthenianModel>builder()
             .resetPoses()
-            .keyframeBlend(200L, 0)
+            .keyframeBlend(400L, 0)
             .lookAt(m -> m.head, 40f, 30f)
             .build();
 

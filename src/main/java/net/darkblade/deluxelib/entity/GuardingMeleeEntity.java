@@ -39,10 +39,14 @@ public abstract class GuardingMeleeEntity extends Monster implements IAnimateabl
         return 75.0F;
     }
 
-    /** True while guarding and {@code source} is within the shield's frontal arc. Hits from
-     *  behind or the flanks aren't covered — circling around the shield still works. */
+    /** True while the entity is in a damage-immunity window (driven by its animations — see
+     *  {@link net.darkblade.deluxelib.anim.MobAnimator#isInvulnerable()}) and {@code source} is
+     *  within the shield's frontal arc. The window (omnidirectional) says <em>when</em> the shield
+     *  is up; this arc says <em>from where</em> it covers — hits from behind or the flanks still
+     *  land, so circling around the shield works. Mobs must tag their guard/blocking animations
+     *  with {@code invulnerable()} for this to trigger. */
     public boolean isGuardingFrontal(@Nullable Entity source) {
-        if (this.guardGoal == null || !this.guardGoal.isGuarding() || source == null) {
+        if (source == null || !this.getAnimator().isInvulnerable()) {
             return false;
         }
         double dx = source.getX() - this.getX();

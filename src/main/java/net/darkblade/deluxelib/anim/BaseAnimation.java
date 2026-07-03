@@ -41,6 +41,27 @@ public abstract class BaseAnimation implements IAnimation {
     final Loop loop;
     boolean canInterrupt = true;
     boolean blocksAdditive = false;
+    /** Per-animation blend duration override, in ms, for entering/leaving this animation.
+     * -1 (default) means "use the KeyframeBlend layer's configured duration". */
+    @Setter(AccessLevel.NONE)
+    int blendInMs = -1;
+    @Setter(AccessLevel.NONE)
+    int blendOutMs = -1;
+    /** When true, this animation grants damage immunity while inside its invulnerability window.
+     * The window is [{@link #invulnStartTick}, end-of-animation]. The entity decides what to do
+     * with that in its {@code hurt()} — full block, directional block, damage reduction — see
+     * {@link MobAnimator#isInvulnerable()}. Reusable for shield guards, dodge i-frames, super-armor. */
+    @Setter(AccessLevel.NONE)
+    boolean grantsInvulnerability = false;
+    /** First tick (inclusive) at which the invulnerability window opens. 0 = whole animation
+     * ({@link #invulnerable()}); {@link #invulnerableLastTicks(int)} moves it toward the end so
+     * only the tail (e.g. a windup that raises the shield) grants immunity. */
+    @Setter(AccessLevel.NONE)
+    int invulnStartTick = 0;
+    /** Ticks the window lingers after this animation stops. Bridges the 1-tick gap between a ONCE
+     * attack ending and its follow-up guard animation starting (MobAnimator ticks before AI goals). */
+    @Setter(AccessLevel.NONE)
+    int invulnTrailTicks = 0;
     int ticksRemaining = 0;
     @ToString.Include
     boolean playing = false;
@@ -69,6 +90,43 @@ public abstract class BaseAnimation implements IAnimation {
     public @NotNull BaseAnimation blockAdditive() {
         this.blocksAdditive = true;
         return this;
+    }
+
+    public @NotNull BaseAnimation blendInMs(int ms) {
+        this.blendInMs = ms;
+        return this;
+    }
+
+    public @NotNull BaseAnimation blendOutMs(int ms) {
+        this.blendOutMs = ms;
+        return this;
+    }
+
+    /** Grant damage immunity for the whole time this animation plays. */
+    public @NotNull BaseAnimation invulnerable() {
+        this.grantsInvulnerability = true;
+        this.invulnStartTick = 0;
+        return this;
+    }
+
+    /** Grant damage immunity only during the final {@code ticks} of this animation — e.g. the tail
+     * of an attack where the shield has already swung up into guard. */
+    public @NotNull BaseAnimation invulnerableLastTicks(int ticks) {
+        this.grantsInvulnerability = true;
+        this.invulnStartTick = Math.max(0, this.durationTicks - ticks);
+        return this;
+    }
+
+    /** Keep the immunity active this many ticks after the animation stops. Requires the animation
+     * to grant immunity ({@link #invulnerable()} / {@link #invulnerableLastTicks(int)}). */
+    public @NotNull BaseAnimation invulnerableTrailTicks(int ticks) {
+        this.invulnTrailTicks = Math.max(0, ticks);
+        return this;
+    }
+
+    /** True while this animation is playing and inside its invulnerability window. */
+    public boolean isInvulnerableActive() {
+        return this.playing && this.grantsInvulnerability && this.tick >= this.invulnStartTick;
     }
 
     public @NotNull BaseAnimation onStart(@NotNull Consumer<LivingEntity> action) {
@@ -149,6 +207,14 @@ public abstract class BaseAnimation implements IAnimation {
         }
         this.playing = false;
         this.getData().stop();
+        // Arm the trailing immunity window as the animation ends, so it bridges into whatever plays
+        // next. Only if the window had actually opened — an attack interrupted before its tail
+        // reached the invulnerable range must not hand out trail immunity it never earned.
+        // Runs on whichever side called stop; the server's timer is what hurt() reads.
+        if (this.grantsInvulnerability && this.invulnTrailTicks > 0 && this.animator != null
+                && this.tick >= this.invulnStartTick) {
+            this.animator.armInvulnerabilityTrail(this.animator.getEntity().tickCount + this.invulnTrailTicks);
+        }
     }
 
     public void startInternal() {

@@ -90,17 +90,39 @@ public class AthenianEntity extends GuardingMeleeEntity {
         SimpleAnimation idle        = new SimpleAnimation("idle",         idleData,        Loop.CYCLE, 0, 3, 2.0F);
         SimpleAnimation walk        = new SimpleAnimation("walk",         walkData,        Loop.CYCLE, 0, 2, 1.3514F);
         SimpleAnimation run         = new SimpleAnimation("run",          runData,         Loop.CYCLE, 0, 1, 0.5F);
-        SimpleAnimation attack      = new SimpleAnimation("attack",       attackData,      Loop.ONCE,  0, 0, 0.5F);
-        SimpleAnimation attackSlice = new SimpleAnimation("attack_slice", attackSliceData, Loop.ONCE,  0, 0, 0.744F);
+        SimpleAnimation attack      = new SimpleAnimation("attack",       attackData,      Loop.ONCE,  0, 0, 0.7F);
+        SimpleAnimation attackSlice = new SimpleAnimation("attack_slice", attackSliceData, Loop.ONCE,  0, 0, 0.95F);
         SimpleAnimation guard       = new SimpleAnimation("guard",        guardData,       Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
-        attack.blockAdditive()
+
+        idle.blendInMs(150).blendOutMs(150);
+        walk.blendInMs(150).blendOutMs(150);
+        run.blendInMs(150).blendOutMs(150);
+
+        // Shield blocks whenever it's animated up: the whole guard cycle, plus the tail of an
+        // attack where the shield has already swung into the guard position. The trail bridges the
+        // 1-tick gap between an attack ending and guard starting. Frontal-arc restriction is applied
+        // by GuardingMeleeEntity on top of this omnidirectional window.
+        guard.invulnerable();
+        guardLeft.invulnerable();
+        guardRight.invulnerable();
+
+        attack.blendInMs(200).blendOutMs(300)
+                .invulnerableLastTicks(6).invulnerableTrailTicks(2)
+                .blockAdditive()
                 .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
-        attackSlice.blockAdditive()
+        attackSlice.blendInMs(200).blendOutMs(300)
+                .invulnerableLastTicks(6).invulnerableTrailTicks(2)
+                .blockAdditive()
                 .onFrame(4, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
 
 
+        idle.setPlayCondition(anim ->
+            !this.isAggressive()
+                && this.getDeltaMovement().horizontalDistanceSqr() <= 2.5E-7
+                && this.getNavigation().isDone()
+        );
         walk.setPlayCondition(anim ->
             !this.isAggressive() &&
             (this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7 || !this.getNavigation().isDone())

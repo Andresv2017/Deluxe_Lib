@@ -54,6 +54,11 @@ public class MobAnimator<T extends LivingEntity> {
     @NonFinal
     @Setter
     BiConsumer<T, MobAnimator<T>> walkSelector = (entity, animator) -> {};
+    /** Absolute tick until which a trailing invulnerability window (from an animation that has
+     * already stopped) keeps this entity immune. See {@link #isInvulnerable()}. */
+    @NonFinal
+    @Getter
+    int invulnerableUntilTick = 0;
 
     @Contract("_ -> this")
     public @NotNull MobAnimator<T> register(IAnimation @NotNull ... anims) {
@@ -112,7 +117,9 @@ public class MobAnimator<T extends LivingEntity> {
             for (IAnimation anim : layer.anims.values()) {
                 if (!anim.isPlaying() && anim instanceof BaseAnimation base && base.getLoop() == Loop.CYCLE && anim.canPlay()) {
                     IAnimation current = layer.getCurrent();
-                    if (current != EMPTY && current.getPriority() < base.getPriority()) {
+                    // <= so an equal-priority CYCLE waits for whatever is playing (e.g. a ONCE
+                    // attack at the same priority) instead of piling up on top of it.
+                    if (current != EMPTY && current.getPriority() <= base.getPriority()) {
                         continue;
                     }
                     profiler.push(anim.getName());
@@ -127,6 +134,30 @@ public class MobAnimator<T extends LivingEntity> {
         this.walkSelector.accept(this.entity, this);
         profiler.pop();
         profiler.pop();
+    }
+
+    /** Extend the trailing invulnerability window to at least {@code untilTick} (absolute tick). */
+    public void armInvulnerabilityTrail(int untilTick) {
+        if (untilTick > this.invulnerableUntilTick) {
+            this.invulnerableUntilTick = untilTick;
+        }
+    }
+
+    /**
+     * True if this entity is currently in a damage-immunity window — either a playing animation is
+     * inside its {@link BaseAnimation#isInvulnerableActive() invulnerability window}, or a trailing
+     * window from a just-stopped animation is still active. Omnidirectional; the entity composes it
+     * with any directional logic (e.g. a shield's frontal arc) in its own {@code hurt()}.
+     */
+    public boolean isInvulnerable() {
+        for (BlendLayer layer : this.layers.values()) {
+            for (IAnimation anim : layer.anims.values()) {
+                if (anim instanceof BaseAnimation base && base.isInvulnerableActive()) {
+                    return true;
+                }
+            }
+        }
+        return this.entity.tickCount < this.invulnerableUntilTick;
     }
 
     public boolean play(@NotNull IAnimation animation) {

@@ -91,6 +91,13 @@ public class SpartanEntity extends GuardingMeleeEntity {
         SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
 
+        // Shield blocks while guarding. Spartan's attack doesn't recover into the guard pose (its
+        // shield stays down through the swing), so only the guard cycle grants immunity — no
+        // attack-tail window like Athenian.
+        guard.invulnerable();
+        guardLeft.invulnerable();
+        guardRight.invulnerable();
+
         attack.blockAdditive()
                 .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
 

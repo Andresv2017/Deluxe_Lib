@@ -54,12 +54,24 @@ public final class AnimationSyncServerPacket extends AbstractNetworkPacket<Anima
         if (level != null) {
             Entity entity = level.getEntity(this.entityId);
             if (entity instanceof IAnimateable<?> animateable) {
-                IAnimation animation = animateable.getAnimator().getByName(this.animationName);
+                IAnimation animation;
+                try {
+                    animation = animateable.getAnimator().getByName(this.animationName);
+                } catch (Exception e) {
+                    return; // unknown name from a client — never let remote input throw on the server
+                }
                 if (animation instanceof BaseAnimation base) {
                     if (this.stopFlag) {
                         base.stopInternal();
                         base.syncStop((LivingEntity) entity);
                     } else {
+                        // Server-side validation: adopt a client-predicted start only if the play
+                        // condition actually holds here. Rejecting silently is safe — a correct
+                        // prediction is started (and broadcast) by the server's own auto-start
+                        // loop this tick anyway; a divergent or forged one must not drive the server.
+                        if (!base.canPlay()) {
+                            return;
+                        }
                         base.setNextAnimation(this.next);
                         base.startInternal();
                         base.syncPlay((LivingEntity) entity, this.animationName, this.next);
