@@ -349,7 +349,7 @@ public abstract class AbstractFlyingEntity extends Monster {
      */
     protected double getLandingApproachAltitude() { return 4.0; }
     /** Forward speed in blocks/tick during the powered descent toward the landing approach. */
-    protected double getDescentForwardSpeed() { return 0.3; }
+    protected double getDescentForwardSpeed() { return 0.25; }
     /** Extra nose-up pitch (degrees) blended in while landing — the flare that sells the touchdown. */
     protected float getFlarePitchUp() { return 12.0f; }
     /** Ticks to hover in place (idle_fly) between wander legs. */
@@ -688,7 +688,7 @@ public abstract class AbstractFlyingEntity extends Monster {
 
             double forward = getDescentForwardSpeed();
             double maxSink = getLandingDescentSpeed() * 2.0;
-            double sink = Mth.clamp(distToGround * 0.04, getLandingDescentSpeed(), maxSink);
+            double sink = Mth.clamp(distToGround * 0.03, getLandingDescentSpeed(), maxSink);
             if (horizontalCollision) {
                 // Obstacle ahead: veer away, slow down, and drop at full rate to clear it.
                 setYRot(getYRot() + 15.0f);

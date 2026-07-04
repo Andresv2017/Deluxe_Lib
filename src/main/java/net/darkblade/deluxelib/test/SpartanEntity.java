@@ -4,6 +4,8 @@ import net.darkblade.deluxelib.anim.AnimData;
 import net.darkblade.deluxelib.anim.Loop;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.darkblade.deluxelib.anim.SimpleAnimation;
+import net.darkblade.deluxelib.combat.AttackShape;
+import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.GuardingMeleeEntity;
 import net.darkblade.deluxelib.entity.ai.goal.GuardedMeleeAttackGoal;
 import net.darkblade.deluxelib.entity.ai.pathing.DirectionalMoveControl;
@@ -54,7 +56,6 @@ public class SpartanEntity extends GuardingMeleeEntity {
                 .cooldown(10)
                 .attackAnimations("attack")
                 .onAttack((enemy, animator) -> {
-                    this.doHurtTarget(enemy);
                     animator.play(animator.getByName("attack"));
                     return 10;
                 });
@@ -91,6 +92,12 @@ public class SpartanEntity extends GuardingMeleeEntity {
         SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
 
+        // Per-animation blend tuning, matching Athenian: responsive locomotion swaps, attacks
+        // that commit fast (200ms in) and settle slow out of the swing (300ms out).
+        idle.blendInMs(150).blendOutMs(150);
+        walk.blendInMs(150).blendOutMs(150);
+        run.blendInMs(150).blendOutMs(150);
+
         // Shield blocks while guarding. Spartan's attack doesn't recover into the guard pose (its
         // shield stays down through the swing), so only the guard cycle grants immunity — no
         // attack-tail window like Athenian.
@@ -98,8 +105,20 @@ public class SpartanEntity extends GuardingMeleeEntity {
         guardLeft.invulnerable();
         guardRight.invulnerable();
 
-        attack.blockAdditive()
+        attack.blendInMs(200).blendOutMs(300)
+                .blockAdditive()
                 .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
+
+        // Damage window: a frontal sector active over the impact ticks of the swing. Values are
+        // a starting point — tune the tick range (5-7), reach and arc live with the hitbox debug
+        // (/deluxelib debug hitboxes). Skips fellow guarding mobs so Spartans don't hit each other.
+        HitWindow.of(5, 7)
+                .shape(AttackShape.sector(2.2F, 120.0F))
+                .anchor(1.0F, 0.0F, 1.0F)
+                .damage(8.0F)
+                .knockback(0.5F)
+                .filter(t -> !(t instanceof GuardingMeleeEntity))
+                .applyTo(attack);
 
         walk.setPlayCondition(anim ->
                 !this.isAggressive() &&

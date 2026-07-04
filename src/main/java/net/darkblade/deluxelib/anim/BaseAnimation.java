@@ -47,6 +47,11 @@ public abstract class BaseAnimation implements IAnimation {
     int blendInMs = -1;
     @Setter(AccessLevel.NONE)
     int blendOutMs = -1;
+    /** Visual playback rate multiplier (client-side keyframe clock only). Server lifecycle —
+     * duration ticks, frame events, cycle restarts — is unaffected. E.g. 0.6 = lazy slow
+     * wing strokes for a hover, without re-authoring the keyframes. */
+    @Setter(AccessLevel.NONE)
+    float playbackSpeed = 1.0F;
     /** When true, this animation grants damage immunity while inside its invulnerability window.
      * The window is [{@link #invulnStartTick}, end-of-animation]. The entity decides what to do
      * with that in its {@code hurt()} — full block, directional block, damage reduction — see
@@ -99,6 +104,12 @@ public abstract class BaseAnimation implements IAnimation {
 
     public @NotNull BaseAnimation blendOutMs(int ms) {
         this.blendOutMs = ms;
+        return this;
+    }
+
+    /** @see #playbackSpeed */
+    public @NotNull BaseAnimation playbackSpeed(float speed) {
+        this.playbackSpeed = speed;
         return this;
     }
 
@@ -185,11 +196,10 @@ public abstract class BaseAnimation implements IAnimation {
     protected final void restartCycle() {
         this.ticksRemaining = this.getDuration();
         this.tick = 0;
-        if (this.animator != null) {
-            this.getData().start(this.animator.getEntity().tickCount);
-        } else {
-            this.getData().reset();
-        }
+        // The visual clock is deliberately NOT reset here: looping definitions already loop by
+        // time-modulo in the interpolator, and a reset would snap a playback-speed-scaled (or
+        // length-mismatched) loop back to frame 0 every server cycle. CYCLE animations are
+        // expected to use looping definitions.
     }
 
     @Override

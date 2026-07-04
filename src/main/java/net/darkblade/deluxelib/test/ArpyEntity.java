@@ -204,6 +204,13 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         // Slow blend INTO the glide pose (flap→glide is where a short crossfade freezes a wing
         // mid-stroke and reads as a snap); blend OUT stays quick so starting to flap is energetic.
         idleFly.blendInMs(450).blendOutMs(250);
+
+        // Both fly cycles are authored at the same 1.02s flap; differentiate them by playback
+        // rate so the wing tempo tracks the actual air speed: lazy deep strokes holding
+        // position, quicker drive when covering ground.
+        idleFly.playbackSpeed(0.6F);
+        flySprint.playbackSpeed(1.1F);
+        flySprintAngry.playbackSpeed(1.1F);
         flySprint.blendInMs(250).blendOutMs(250);
         flySprintAngry.blendInMs(250).blendOutMs(250);
         takeOff.blendInMs(100).blendOutMs(300);

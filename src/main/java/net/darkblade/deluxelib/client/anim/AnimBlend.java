@@ -41,7 +41,9 @@ public final class AnimBlend {
         state.update(curName, duration, ageTicks, animator);
         if (curName != null) {
             try {
-                animator.getByName(curName).getData().updateTime(ageTicks, 1.0F);
+                IAnimation cur = animator.getByName(curName);
+                float speed = cur instanceof BaseAnimation base ? base.getPlaybackSpeed() : 1.0F;
+                cur.getData().updateTime(ageTicks, speed);
             } catch (Exception ignored) {
                 // animation no longer registered — nothing to advance this frame
             }

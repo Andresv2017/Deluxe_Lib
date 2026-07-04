@@ -4,6 +4,8 @@ import net.darkblade.deluxelib.anim.AnimData;
 import net.darkblade.deluxelib.anim.Loop;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.darkblade.deluxelib.anim.SimpleAnimation;
+import net.darkblade.deluxelib.combat.AttackShape;
+import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.GuardingMeleeEntity;
 import net.darkblade.deluxelib.entity.ai.goal.GuardedMeleeAttackGoal;
 import net.darkblade.deluxelib.entity.ai.pathing.DirectionalMoveControl;
@@ -56,7 +58,8 @@ public class AthenianEntity extends GuardingMeleeEntity {
             .cooldown(10)
             .attackAnimations("attack", "attack_slice")
             .onAttack((enemy, animator) -> {
-                this.doHurtTarget(enemy);
+                // Damage lives in each attack's HitWindow (see initAnimations) so it lands on the
+                // impact frame and can be dodged — the goal only alternates and triggers the swing.
                 boolean useSlice = this.nextAttackIsSlice;
                 this.nextAttackIsSlice = !this.nextAttackIsSlice;
                 animator.play(animator.getByName(useSlice ? "attack_slice" : "attack"));
@@ -116,6 +119,31 @@ public class AthenianEntity extends GuardingMeleeEntity {
                 .invulnerableLastTicks(6).invulnerableTrailTicks(2)
                 .blockAdditive()
                 .onFrame(4, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
+
+        // attack = long thrust: a thin CAPSULE (the spear) whose spearhead segment travels
+        // forward across the window (sweepForward) — near targets are pricked before far ones,
+        // and backing straight up dodges it. Tune tick range / reach / anchor with the hitbox
+        // debug (/deluxelib debug hitboxes).
+        HitWindow.of(4, 7)
+                .shape(AttackShape.capsule(1.35F, 0.5F))
+                .anchor(0.5F, -0.4F, 1.3F)          // right hand (side < 0 = right)
+                .sweepForward(0.3F, 2.5F)           // spearhead extends out
+                .damage(5.0F)
+                .knockback(0.4F)
+                .filter(t -> !(t instanceof GuardingMeleeEntity))
+                .applyTo(attack);
+
+        // attack_slice = horizontal sweep: a narrow SECTOR (the blade) that TRAVELS across the
+        // arc (sweepAngle) — left side is hit before right, matching the visible edge. Flip the
+        // sweepAngle sign if the debug shows it sweeping the wrong way.
+        HitWindow.of(5, 11)
+                .shape(AttackShape.sector(3.0F, 40.0F))
+                .anchor(0.8F, 0.0F, 1.3F)
+                .sweepAngle(-70.0F, 70.0F)          // blade travels right → left (matches the anim)
+                .damage(6.0F)
+                .knockback(0.6F)
+                .filter(t -> !(t instanceof GuardingMeleeEntity))
+                .applyTo(attackSlice);
 
 
         idle.setPlayCondition(anim ->
