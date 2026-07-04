@@ -80,7 +80,7 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     protected double getMinFlightAltitude() { return 6.0; }
 
     @Override
-    protected double getMaxFlightY() { return 20.0; }
+    protected double getMaxFlightAltitude() { return 12.0; }
 
     @Override
     protected double getWanderHorizontalRadius() { return 24.0; }
@@ -98,12 +98,13 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     protected double getTakeoffLiftSpeed() { return 0.08; }
 
     /**
-     * Trigger the landing animation when ~0.8 blocks above the ground.
-     * At 0.06 blocks/tick descent the entity touches down in ~13 ticks (0.65 s),
-     * so the 0.5 s landing animation finishes just as the entity hits the ground.
+     * Trigger the landing animation ~0.45 blocks above the ground. The flare descent sinks at
+     * ~0.03 blocks/tick near the ground and completes at 0.1, so the remaining ~0.35 blocks take
+     * ~11 ticks — the 10-tick landing animation ends right at touchdown instead of finishing
+     * mid-air and dropping back to the glide pose (which read as a second landing flare).
      */
     @Override
-    protected double getLandingApproachAltitude() { return 0.75; }
+    protected double getLandingApproachAltitude() { return 0.45; }
 
     // -----------------------------------------------------------------------
     // Animation hooks — called by AbstractFlyingEntity at lifecycle transitions
@@ -133,8 +134,13 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         this.goalSelector.addGoal(1, new ArpyTakeoffGoal());
         this.goalSelector.addGoal(2, new FlightWanderGoal());
         this.goalSelector.addGoal(3, new ArpyLandingGoal());
-        // Ground behaviour — only runs when not flying (FlightWanderGoal holds MOVE while airborne)
-        this.goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, 0.8));
+        // Ground behaviour — only runs when not flying (FlightWanderGoal holds MOVE while airborne).
+        // Short stroll interval: the ground rest lasts only ~6-10s and the vanilla default
+        // (avg one attempt per 6s) usually loses the race against takeoff, leaving the arpy
+        // standing idle for the whole rest.
+        WaterAvoidingRandomStrollGoal groundStroll = new WaterAvoidingRandomStrollGoal(this, 0.8);
+        groundStroll.setInterval(25);
+        this.goalSelector.addGoal(4, groundStroll);
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
@@ -188,6 +194,22 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         SimpleAnimation landing = new SimpleAnimation("landing",
                 new AnimData(() -> ArpyAnimation.landing), Loop.ONCE, 0, 0, 0.5F);
 
+        // Per-animation blend tuning. Ground locomotion swaps fast (responsive); aerial poses are
+        // broad and slow-moving, so their crossfades breathe more (soaring feel). take_off commits
+        // fast but settles slowly into flight; landing eases out into the glide/ground pose.
+        // idle_ground blends IN slower than the rest of the ground family: at touchdown the wings
+        // fold from the spread glide pose, and a quick 150ms fold reads as a second landing flare.
+        idleGround.blendInMs(300).blendOutMs(150);
+        walk.blendInMs(150).blendOutMs(150);
+        // Slow blend INTO the glide pose (flap→glide is where a short crossfade freezes a wing
+        // mid-stroke and reads as a snap); blend OUT stays quick so starting to flap is energetic.
+        idleFly.blendInMs(450).blendOutMs(250);
+        flySprint.blendInMs(250).blendOutMs(250);
+        flySprintAngry.blendInMs(250).blendOutMs(250);
+        takeOff.blendInMs(100).blendOutMs(300);
+        landing.blendInMs(150).blendOutMs(250);
+        diveAttack.blendInMs(100).blendOutMs(250);
+
         // Ground animations — only play when not flying
         idleGround.setPlayCondition(anim ->
                 !this.isFlying()
@@ -199,11 +221,13 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
 
         // Fly cycle — uses smoothed speed (isFlyingMoving) to prevent instant flicker between
         // idle_fly and fly_sprint. ~2.5s hold timer before transitioning back to idle_fly.
+        // idle_fly intentionally does NOT exclude isLanding(): the landing anim (priority 0)
+        // out-renders it while playing, and once that 0.5s anim ends idle_fly covers the rest
+        // of the flare descent — without it the model freezes in bind pose until touchdown.
         idleFly.setPlayCondition(anim ->
                 this.isFlying()
                 && !this.isDiving()
                 && !this.isTakingOff()
-                && !this.isLanding()
                 && !this.isFlyingMoving());
 
         flySprint.setPlayCondition(anim ->

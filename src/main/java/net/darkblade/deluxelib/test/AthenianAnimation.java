@@ -280,19 +280,19 @@ public final class AthenianAnimation {
                     new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.125F, KeyframeAnimations.degreeVec(-66.4164F, 22.6858F, 9.1886F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.25F, KeyframeAnimations.degreeVec(26.7324F, 2.0615F, -26.7324F), AnimationChannel.Interpolations.CATMULLROM),
-                    new Keyframe(0.48F, KeyframeAnimations.degreeVec(11.1F, 53.3F, 41.3F), AnimationChannel.Interpolations.CATMULLROM),
+                    new Keyframe(0.48F, KeyframeAnimations.degreeVec(-35.0F, 55.0F, 45.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.7F, KeyframeAnimations.degreeVec(0.0F, 90.0F, 90.0F), AnimationChannel.Interpolations.CATMULLROM)
             ))
             .addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.POSITION,
                     new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.25F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-                    new Keyframe(0.48F, KeyframeAnimations.posVec(1.17F, -2.9F, -1.75F), AnimationChannel.Interpolations.CATMULLROM),
+                    new Keyframe(0.48F, KeyframeAnimations.posVec(3.2F, -1.5F, -2.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.7F, KeyframeAnimations.posVec(2.0F, -5.0F, -3.0F), AnimationChannel.Interpolations.CATMULLROM)
             ))
             .addAnimation("shield", new AnimationChannel(AnimationChannel.Targets.ROTATION,
                     new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.25F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-                    new Keyframe(0.48F, KeyframeAnimations.degreeVec(52.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+                    new Keyframe(0.48F, KeyframeAnimations.degreeVec(60.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.7F, KeyframeAnimations.degreeVec(90.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
             ))
             .addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION,
@@ -369,19 +369,19 @@ public final class AthenianAnimation {
                     new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.1736F, KeyframeAnimations.degreeVec(-66.2371F, -4.4528F, -8.826F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.3968F, KeyframeAnimations.degreeVec(-25.6849F, -10.1779F, -20.1738F), AnimationChannel.Interpolations.CATMULLROM),
-                    new Keyframe(0.674F, KeyframeAnimations.degreeVec(-12.85F, 39.9F, 34.9F), AnimationChannel.Interpolations.CATMULLROM),
+                    new Keyframe(0.674F, KeyframeAnimations.degreeVec(-40.0F, 55.0F, 45.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.95F, KeyframeAnimations.degreeVec(0.0F, 90.0F, 90.0F), AnimationChannel.Interpolations.CATMULLROM)
             ))
             .addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.POSITION,
                     new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.3968F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-                    new Keyframe(0.674F, KeyframeAnimations.posVec(1.0F, -2.5F, -1.5F), AnimationChannel.Interpolations.CATMULLROM),
+                    new Keyframe(0.674F, KeyframeAnimations.posVec(3.2F, -1.5F, -1.8F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.95F, KeyframeAnimations.posVec(2.0F, -5.0F, -3.0F), AnimationChannel.Interpolations.CATMULLROM)
             ))
             .addAnimation("shield", new AnimationChannel(AnimationChannel.Targets.ROTATION,
                     new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.3968F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-                    new Keyframe(0.674F, KeyframeAnimations.degreeVec(45.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+                    new Keyframe(0.674F, KeyframeAnimations.degreeVec(60.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
                     new Keyframe(0.95F, KeyframeAnimations.degreeVec(90.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
             ))
             .addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION,

@@ -66,10 +66,13 @@ public final class AnimationSyncServerPacket extends AbstractNetworkPacket<Anima
                         base.syncStop((LivingEntity) entity);
                     } else {
                         // Server-side validation: adopt a client-predicted start only if the play
-                        // condition actually holds here. Rejecting silently is safe — a correct
-                        // prediction is started (and broadcast) by the server's own auto-start
-                        // loop this tick anyway; a divergent or forged one must not drive the server.
+                        // condition actually holds here. The rejection must NOT be silent: the
+                        // predicting client already started the animation locally, clients never
+                        // self-interrupt, and CYCLE loops restart unconditionally client-side — a
+                        // silent reject would leave a ghost animation playing there forever. The
+                        // corrective stop broadcast kills the ghost on every mispredicting client.
                         if (!base.canPlay()) {
+                            base.syncStop((LivingEntity) entity);
                             return;
                         }
                         base.setNextAnimation(this.next);
