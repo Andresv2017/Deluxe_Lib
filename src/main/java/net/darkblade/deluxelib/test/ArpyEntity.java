@@ -7,14 +7,23 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.EnumSet;
 
 public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<ArpyEntity>, IArmoredEntity {
 
@@ -130,26 +139,205 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        // Flight lifecycle goals (priorities 1 / 2 / 3)
+        // Flight lifecycle + combat goals. Dive attack sits above wander so a target preempts
+        // idle wandering; it holds MOVE, so wander/landing can't run while engaging.
         this.goalSelector.addGoal(1, new ArpyTakeoffGoal());
-        this.goalSelector.addGoal(2, new FlightWanderGoal());
-        this.goalSelector.addGoal(3, new ArpyLandingGoal());
-        // Ground behaviour — only runs when not flying (FlightWanderGoal holds MOVE while airborne).
+        this.goalSelector.addGoal(2, new DiveAttackGoal());
+        this.goalSelector.addGoal(3, new FlightWanderGoal());
+        this.goalSelector.addGoal(4, new ArpyLandingGoal());
+        // Ground behaviour — only runs when not flying (flight goals hold MOVE while airborne).
         // Short stroll interval: the ground rest lasts only ~6-10s and the vanilla default
         // (avg one attempt per 6s) usually loses the race against takeoff, leaving the arpy
         // standing idle for the whole rest.
         WaterAvoidingRandomStrollGoal groundStroll = new WaterAvoidingRandomStrollGoal(this, 0.8);
         groundStroll.setInterval(25);
-        this.goalSelector.addGoal(4, groundStroll);
-        this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
+        this.goalSelector.addGoal(5, groundStroll);
+        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
+        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Husk.class, true));
+        this.targetSelector.addGoal(2, new HurtByTargetGoal(this));
     }
 
     /** Waits for the take_off animation to finish before entering the soaring phase. */
     private class ArpyTakeoffGoal extends TakeoffGoal {
         @Override
+        public boolean canUse() {
+            // Launch immediately to engage a target instead of waiting out the ground rest.
+            LivingEntity target = getTarget();
+            boolean engage = !isFlying() && !isTakingOff() && !isLanding()
+                    && target != null && target.isAlive();
+            return super.canUse() || engage;
+        }
+
+        @Override
         protected boolean shouldCompleteTakeoff() {
             return !animator.isPlaying("take_off");
+        }
+    }
+
+    /**
+     * Aerial dive-bomb attack. Repositions to an attack altitude above the target, dives in
+     * {@code dive_attack} (talons + bite), strikes on contact, then pulls out in
+     * {@code dive_attack_return} — climbing back up <em>without touching the ground</em> to
+     * repeat from a fresh angle. Uses direct velocity control (navigation stopped) so the dive
+     * trajectory is precise; {@code fly_sprint_angry} plays on the reposition/climb legs by way
+     * of the {@code isAggressive + isFlyingMoving} conditions.
+     */
+    private class DiveAttackGoal extends Goal {
+        private enum Phase { REPOSITION, DIVE, PULLUP }
+
+        private static final double ATTACK_ALTITUDE = 7.0;   // blocks above the target to dive from
+        private static final double REPOS_RADIUS = 6.0;      // horizontal offset → an angled dive
+        private static final double CRUISE_SPEED = 0.40;
+        private static final double DIVE_SPEED = 0.64;
+        private static final double CLIMB_SPEED = 0.42;
+        private static final double STRIKE_RANGE = 2.3;      // talons/beak reach
+        private static final double PULLUP_CLEARANCE = 1.6;  // never sink below this above ground
+        private static final int MAX_DIVE_TICKS = 45;        // safety: force pull-up if the dive drags
+
+        private Phase phase = Phase.REPOSITION;
+        private double reposX, reposY, reposZ;
+        private boolean struck;
+        private int diveTicks;
+
+        DiveAttackGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            LivingEntity t = getTarget();
+            return t != null && t.isAlive() && isFlying() && !isTakingOff() && !isLanding();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            LivingEntity t = getTarget();
+            return t != null && t.isAlive() && isFlying() && !isLanding();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void start() {
+            getNavigation().stop();
+            setAggressive(true);
+            setDiving(false);
+            this.phase = Phase.REPOSITION;
+            this.struck = false;
+            pickReposition();
+        }
+
+        @Override
+        public void stop() {
+            setDiving(false);
+            setAggressive(false);
+            this.phase = Phase.REPOSITION;
+            // Don't leave a downward dive velocity dangling if combat ends mid-dive — it could
+            // carry the arpy into the ground before wander regains control.
+            Vec3 m = getDeltaMovement();
+            setDeltaMovement(m.x * 0.5, Math.max(m.y, 0.0), m.z * 0.5);
+        }
+
+        @Override
+        public void tick() {
+            LivingEntity target = getTarget();
+            if (target == null) return;
+            getLookControl().setLookAt(target, 30.0F, 30.0F);
+            switch (this.phase) {
+                case REPOSITION -> tickReposition(target);
+                case DIVE -> tickDive(target);
+                case PULLUP -> tickPullUp(target);
+            }
+        }
+
+        private void pickReposition() {
+            LivingEntity t = getTarget();
+            double baseX = t != null ? t.getX() : getX();
+            double baseY = t != null ? t.getY() : getY();
+            double baseZ = t != null ? t.getZ() : getZ();
+            double ang = ArpyEntity.this.random.nextDouble() * Math.PI * 2.0;
+            this.reposX = baseX + Math.cos(ang) * REPOS_RADIUS;
+            this.reposZ = baseZ + Math.sin(ang) * REPOS_RADIUS;
+            this.reposY = baseY + ATTACK_ALTITUDE;
+        }
+
+        private void tickReposition(@NotNull LivingEntity target) {
+            steerToward(this.reposX, this.reposY, this.reposZ, CRUISE_SPEED, 0.25);
+            double dx = this.reposX - getX();
+            double dz = this.reposZ - getZ();
+            boolean inPlace = dx * dx + dz * dz < 4.0;
+            boolean highEnough = getY() >= target.getY() + ATTACK_ALTITUDE * 0.7;
+            if (inPlace && highEnough) {
+                this.phase = Phase.DIVE;
+                this.struck = false;
+                this.diveTicks = 0;
+                setDiving(true);
+            }
+        }
+
+        private void tickDive(@NotNull LivingEntity target) {
+            this.diveTicks++;
+            Vec3 aim = target.position().add(0.0, target.getBbHeight() * 0.6, 0.0);
+            steerToward(aim.x, aim.y, aim.z, DIVE_SPEED, 0.5);
+
+            if (!this.struck && distanceToSqr(target) <= STRIKE_RANGE * STRIKE_RANGE) {
+                doHurtTarget(target);
+                this.struck = true;
+            }
+
+            double groundY = level().getHeight(Heightmap.Types.MOTION_BLOCKING, (int) getX(), (int) getZ());
+            boolean tooLow = getY() - groundY < PULLUP_CLEARANCE;
+            boolean reachedTarget = getY() <= target.getY() + 0.5;
+            if (this.struck || tooLow || reachedTarget || this.diveTicks > MAX_DIVE_TICKS) {
+                this.phase = Phase.PULLUP;
+                setDiving(false);
+                animator.play(animator.getByName("dive_attack_return"));
+            }
+        }
+
+        private void tickPullUp(@NotNull LivingEntity target) {
+            // Climb up and carry forward past the target, then reposition for the next pass.
+            double dx = target.getX() - getX();
+            double dz = target.getZ() - getZ();
+            double horiz = Math.sqrt(dx * dx + dz * dz);
+            double fx = horiz > 0.1 ? dx / horiz : 0.0;
+            double fz = horiz > 0.1 ? dz / horiz : 0.0;
+            Vec3 desired = new Vec3(fx * CRUISE_SPEED * 0.6, CLIMB_SPEED, fz * CRUISE_SPEED * 0.6);
+            Vec3 cur = getDeltaMovement();
+            setDeltaMovement(cur.add(desired.subtract(cur).scale(0.3)));
+            faceHeading(dx, dz);
+
+            if (getY() >= target.getY() + ATTACK_ALTITUDE * 0.8) {
+                pickReposition();
+                this.phase = Phase.REPOSITION;
+            }
+        }
+
+        /** Eases the velocity toward {@code speed} along the direction to (tx,ty,tz) and turns the
+         * body to face the horizontal heading (feeds the banking roll in tickRotation). */
+        private void steerToward(double tx, double ty, double tz, double speed, double accel) {
+            double dx = tx - getX();
+            double dy = ty - getY();
+            double dz = tz - getZ();
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 1.0E-4) return;
+            Vec3 desired = new Vec3(dx / dist * speed, dy / dist * speed, dz / dist * speed);
+            Vec3 cur = getDeltaMovement();
+            setDeltaMovement(cur.add(desired.subtract(cur).scale(accel)));
+            faceHeading(dx, dz);
+        }
+
+        private void faceHeading(double dx, double dz) {
+            if (dx * dx + dz * dz < 0.01) return;
+            float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+            float delta = Mth.clamp(Mth.wrapDegrees(targetYaw - getYRot()), -14.0F, 14.0F);
+            setYRot(getYRot() + delta);
+            ArpyEntity.this.yBodyRot = getYRot();
         }
     }
 
