@@ -1,6 +1,8 @@
 package net.darkblade.deluxelib.test;
 
 import net.darkblade.deluxelib.anim.*;
+import net.darkblade.deluxelib.combat.AttackShape;
+import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.AbstractFlyingEntity;
 import net.darkblade.deluxelib.entity.IArmoredEntity;
 import net.minecraft.nbt.CompoundTag;
@@ -15,6 +17,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -155,7 +158,7 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
 
-        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Husk.class, true));
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Cow.class, true));
         this.targetSelector.addGoal(2, new HurtByTargetGoal(this));
     }
 
@@ -185,11 +188,13 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
      * of the {@code isAggressive + isFlyingMoving} conditions.
      */
     private class DiveAttackGoal extends Goal {
-        private enum Phase { REPOSITION, DIVE, PULLUP }
+        private enum Phase { REPOSITION, ALIGN, DIVE, PULLUP }
 
-        private static final double ATTACK_ALTITUDE = 7.0;   // blocks above the target to dive from
-        private static final double REPOS_RADIUS = 6.0;      // horizontal offset → an angled dive
+        private static final double ATTACK_ALTITUDE = 8.0;   // blocks above the target to dive from
+        private static final double REPOS_RADIUS = 9.0;      // horizontal offset → a farther, angled dive
         private static final double CRUISE_SPEED = 0.40;
+        private static final double ALIGN_SPEED = 0.18;      // gentle drift while turning to face the target
+        private static final double ALIGN_YAW_THRESHOLD = 22.0; // commit to the dive once facing within this
         private static final double DIVE_SPEED = 0.64;
         private static final double CLIMB_SPEED = 0.42;
         private static final double STRIKE_RANGE = 2.3;      // talons/beak reach
@@ -250,6 +255,7 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
             getLookControl().setLookAt(target, 30.0F, 30.0F);
             switch (this.phase) {
                 case REPOSITION -> tickReposition(target);
+                case ALIGN -> tickAlign(target);
                 case DIVE -> tickDive(target);
                 case PULLUP -> tickPullUp(target);
             }
@@ -273,6 +279,27 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
             boolean inPlace = dx * dx + dz * dz < 4.0;
             boolean highEnough = getY() >= target.getY() + ATTACK_ALTITUDE * 0.7;
             if (inPlace && highEnough) {
+                this.phase = Phase.ALIGN;
+            }
+        }
+
+        /** Turn to face the target in normal (angry) flight pose before committing to the dive:
+         * a gentle forward drift keeps fly_sprint_angry on (a full hover would drop to the neutral
+         * idle_fly pose), and {@code isDiving} stays false until already pointed at the target — so
+         * the dive pose only appears for the actual fall, not for the mid-air pivot. */
+        private void tickAlign(@NotNull LivingEntity target) {
+            double dx = target.getX() - getX();
+            double dz = target.getZ() - getZ();
+            faceHeading(dx, dz);
+
+            float yawRad = (float) Math.toRadians(getYRot());
+            double dy = Mth.clamp(this.reposY - getY(), -1.0, 1.0);
+            Vec3 desired = new Vec3(-Math.sin(yawRad) * ALIGN_SPEED, dy * 0.1, Math.cos(yawRad) * ALIGN_SPEED);
+            Vec3 cur = getDeltaMovement();
+            setDeltaMovement(cur.add(desired.subtract(cur).scale(0.25)));
+
+            float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+            if (Math.abs(Mth.wrapDegrees(targetYaw - getYRot())) < ALIGN_YAW_THRESHOLD) {
                 this.phase = Phase.DIVE;
                 this.struck = false;
                 this.diveTicks = 0;
@@ -285,8 +312,10 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
             Vec3 aim = target.position().add(0.0, target.getBbHeight() * 0.6, 0.0);
             steerToward(aim.x, aim.y, aim.z, DIVE_SPEED, 0.5);
 
+            // Damage is applied by dive_attack's HitWindow (see initAnimations), independently of
+            // this goal — this flag only decides when to pull out of the dive. Same range as the
+            // HitWindow's sphere, so in practice it lines up with the actual hit.
             if (!this.struck && distanceToSqr(target) <= STRIKE_RANGE * STRIKE_RANGE) {
-                doHurtTarget(target);
                 this.struck = true;
             }
 
@@ -404,6 +433,25 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         takeOff.blendInMs(100).blendOutMs(300);
         landing.blendInMs(150).blendOutMs(250);
         diveAttack.blendInMs(100).blendOutMs(250);
+
+        // dive_attack is CYCLE at 20 ticks/loop (tick resets to 0 each restartCycle) and isDiving()
+        // can stay true for a variable number of loops depending on approach distance/speed — the
+        // strike moment is physics-driven, not a scripted swing frame. Covering the whole tick
+        // range with a SPHERE (no facing dependency) re-evaluates proximity every tick for as long
+        // as the dive lasts, which is exactly the goal's own physics-driven check, just routed
+        // through the shared combat API (debug particles, knockback, hit-once dedup).
+        // Anchor is the arpy's own position (no forward offset) — tune with the hitbox debug
+        // (/deluxelib debug hitboxes) if the talons should reach a bit ahead of the body instead.
+        HitWindow.of(0, 20)
+                .shape(AttackShape.sphere(1.9F))
+                .anchor(0.0F, 0.0F, 0.0F)
+                .damage(4.0F)   // matches ATTACK_DAMAGE in createAttributes() — a literal, same
+                                // convention as Spartan/Athenian; doesn't dynamically track the
+                                // live attribute the way doHurtTarget() did.
+                .knockback(0.6F) // deliberate addition: doHurtTarget's default knockback for this
+                                 // mob was effectively zero (no ATTACK_KNOCKBACK configured) — a
+                                 // diving strike reads better with a real shove on impact.
+                .applyTo(diveAttack);
 
         // Ground animations — only play when not flying
         idleGround.setPlayCondition(anim ->
