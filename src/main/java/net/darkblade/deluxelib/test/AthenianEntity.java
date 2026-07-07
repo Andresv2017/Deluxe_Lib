@@ -145,7 +145,6 @@ public class AthenianEntity extends GuardingMeleeEntity {
                 .filter(t -> !(t instanceof GuardingMeleeEntity))
                 .applyTo(attackSlice);
 
-
         idle.setPlayCondition(anim ->
             !this.isAggressive()
                 && this.getDeltaMovement().horizontalDistanceSqr() <= 2.5E-7

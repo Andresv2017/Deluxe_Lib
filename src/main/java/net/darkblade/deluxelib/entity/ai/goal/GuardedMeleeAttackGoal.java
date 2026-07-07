@@ -26,6 +26,7 @@ public class GuardedMeleeAttackGoal extends Goal {
     private final double speed;
 
     private float attackReach = 3.0F;
+    private float attackFacingToleranceDeg = 20.0F;
     private float guardDistance = 6.0F;
     private int minGuardTicks = 40;
     private int maxGuardTicks = 80;
@@ -90,6 +91,14 @@ public class GuardedMeleeAttackGoal extends Goal {
 
     public @NotNull GuardedMeleeAttackGoal cooldown(int ticks) {
         this.attackCooldownTicks = ticks;
+        return this;
+    }
+
+    /** Max yaw error (degrees) to the target allowed when an attack fires. In reach but
+     *  misaligned, the mob keeps turning instead of swinging — narrow thrust hitboxes fire
+     *  along the body yaw, so an unaligned swing whiffs even on a stationary victim. */
+    public @NotNull GuardedMeleeAttackGoal attackFacingTolerance(float degrees) {
+        this.attackFacingToleranceDeg = degrees;
         return this;
     }
 
@@ -325,7 +334,14 @@ public class GuardedMeleeAttackGoal extends Goal {
 
         if (horizDistSqr <= reachSqr && dy <= 1.5) {
             this.mob.getNavigation().stop();
-            this.tryAttack(target);
+            // Attack gating: with navigation stopped the move control is idle, so keep turning
+            // here, and only release the swing once the body is aligned within tolerance. The
+            // wait is 1-3 ticks at combat turn speed — invisible in game, but it's the difference
+            // between a thrust that tracks its victim and one that whiffs a few degrees wide.
+            this.moveControl().faceTarget(target);
+            if (this.moveControl().isFacing(target, this.attackFacingToleranceDeg)) {
+                this.tryAttack(target);
+            }
             return;
         }
 

@@ -10,8 +10,19 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class DirectionalMoveControl<T extends Mob> extends MoveControl {
+    /** Proportional-turn gain: each tick the yaw closes this fraction of the remaining error
+     *  (capped by the active turn speed). Fast when far off target, easing out as it aligns —
+     *  never a constant-rate grind, never a snap. */
+    private static final float TURN_GAIN = 0.35F;
+
     private float turnSpeed       = 7.0F;
     private float combatTurnSpeed = 0.0F; // 0 = same as turnSpeed
+    /** Within this distance of a live attack target (with line of sight), the body faces the
+     *  TARGET instead of the current path waypoint. Path nodes are rounded to block centres and
+     *  almost never line up exactly with the target, so without this a melee mob arrives at
+     *  strike range facing a few degrees off — enough for narrow thrust hitboxes to whiff on a
+     *  stationary player. 0 disables. */
+    private double faceLockRadius = 4.0;
 
     /** When set, body yaw faces this entity directly instead of the move waypoint, while still
      *  travelling toward the waypoint sideways. Used for combat strafing/orbiting. */
@@ -32,6 +43,19 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
         return this;
     }
 
+    /** @see #faceLockRadius */
+    public @NotNull DirectionalMoveControl<T> setFaceLockRadius(double blocks) {
+        this.faceLockRadius = blocks;
+        return this;
+    }
+
+    /** True when the body yaw is within {@code toleranceDegrees} of pointing at {@code target}.
+     *  Attack goals gate narrow strikes on this so a thrust never fires misaligned. */
+    public boolean isFacing(@NotNull LivingEntity target, float toleranceDegrees) {
+        float targetYaw = yawTo(this.mob.getX(), this.mob.getZ(), target.getX(), target.getZ());
+        return Math.abs(Mth.wrapDegrees(targetYaw - this.mob.getYRot())) <= toleranceDegrees;
+    }
+
     /** Non-null = strafe mode: body keeps facing {@code target} while the mob travels sideways
      *  toward whatever waypoint navigation set. Null = normal forward-facing movement. */
     public void setStrafeFacing(@Nullable LivingEntity target) {
@@ -45,7 +69,7 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
     public void faceTarget(@NotNull LivingEntity target) {
         float targetYaw = yawTo(this.mob.getX(), this.mob.getZ(), target.getX(), target.getZ());
         float activeTurn = this.mob.isAggressive() && this.combatTurnSpeed > 0 ? this.combatTurnSpeed : this.turnSpeed;
-        this.mob.setYRot(stepToward(this.mob.getYRot(), targetYaw, activeTurn));
+        this.mob.setYRot(turnToward(this.mob.getYRot(), targetYaw, activeTurn));
     }
 
     @Override
@@ -73,10 +97,16 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
                 // penalizing speed while turning toward them is what produced the stutter-step
                 // zigzag (turn, slow down, turn, slow down). A fast enough turn rate absorbs those
                 // kinks before they're visible, so the speed penalty was never actually needed.
-                float targetYaw = yawTo(this.mob.getX(), this.mob.getZ(), this.wantedX, this.wantedZ);
+                // Combat face-lock: close to a visible target, steer at the TARGET, not the
+                // waypoint — locomotion follows the body yaw, so this doubles as the final
+                // approach correction that lines narrow melee hitboxes up with the victim.
+                LivingEntity lock = combatFaceLock();
+                float targetYaw = lock != null
+                        ? yawTo(this.mob.getX(), this.mob.getZ(), lock.getX(), lock.getZ())
+                        : yawTo(this.mob.getX(), this.mob.getZ(), this.wantedX, this.wantedZ);
                 float activeTurn = this.mob.isAggressive() && this.combatTurnSpeed > 0
                         ? this.combatTurnSpeed : this.turnSpeed;
-                this.mob.setYRot(stepToward(this.mob.getYRot(), targetYaw, activeTurn));
+                this.mob.setYRot(turnToward(this.mob.getYRot(), targetYaw, activeTurn));
                 double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
                 this.mob.setSpeed((float) (this.speedModifier * baseSpeed));
             } else {
@@ -114,7 +144,7 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
 
         float facingYaw = yawTo(this.mob.getX(), this.mob.getZ(), this.strafeFacing.getX(), this.strafeFacing.getZ());
         float activeTurn = this.mob.isAggressive() && this.combatTurnSpeed > 0 ? this.combatTurnSpeed : this.turnSpeed;
-        this.mob.setYRot(stepToward(this.mob.getYRot(), facingYaw, activeTurn));
+        this.mob.setYRot(turnToward(this.mob.getYRot(), facingYaw, activeTurn));
 
         double dist = Math.sqrt(distSqr);
         if (dist > 1.0E-4) {
@@ -130,11 +160,27 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
         }
     }
 
+    /** The entity the body should steer at instead of the waypoint, or null when face-lock
+     *  doesn't apply (disabled, no live target, out of range, or no line of sight — the LoS
+     *  gate keeps the mob following its path around obstacles instead of hugging a wall). */
+    private @Nullable LivingEntity combatFaceLock() {
+        if (this.faceLockRadius <= 0) return null;
+        LivingEntity target = this.mob.getTarget();
+        if (target == null || !target.isAlive()) return null;
+        if (this.mob.distanceToSqr(target) > this.faceLockRadius * this.faceLockRadius) return null;
+        if (!this.mob.getSensing().hasLineOfSight(target)) return null;
+        return target;
+    }
+
     private static float yawTo(double fromX, double fromZ, double toX, double toZ) {
         return (float) (Mth.atan2(toZ - fromZ, toX - fromX) * (180.0 / Math.PI)) - 90.0F;
     }
 
-    private static float stepToward(float current, float target, float maxStep) {
-        return current + Mth.clamp(Mth.wrapDegrees(target - current), -maxStep, maxStep);
+    /** P-controller turn: closes {@link #TURN_GAIN} of the remaining error per tick, hard-capped
+     *  at {@code maxStep}. Converges exponentially — quick from far off, settling gently near
+     *  zero — which reads natural in animation and can never overshoot or snap. */
+    private static float turnToward(float current, float target, float maxStep) {
+        float error = Mth.wrapDegrees(target - current);
+        return current + Mth.clamp(error * TURN_GAIN, -maxStep, maxStep);
     }
 }

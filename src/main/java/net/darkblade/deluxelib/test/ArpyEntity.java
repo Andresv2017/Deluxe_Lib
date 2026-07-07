@@ -5,6 +5,7 @@ import net.darkblade.deluxelib.combat.AttackShape;
 import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.AbstractFlyingEntity;
 import net.darkblade.deluxelib.entity.IArmoredEntity;
+import net.darkblade.deluxelib.entity.ai.goal.target.FlyingNearestAttackableTargetGoal;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -16,7 +17,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Monster;
@@ -49,7 +49,8 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
                 .add(Attributes.MAX_HEALTH, 20.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.25)
                 .add(Attributes.FLYING_SPEED, 0.55)
-                .add(Attributes.ATTACK_DAMAGE, 4.0);
+                .add(Attributes.ATTACK_DAMAGE, 4.0)
+                .add(Attributes.FOLLOW_RANGE, 24.0);
     }
 
     // -----------------------------------------------------------------------
@@ -142,23 +143,19 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        // Flight lifecycle + combat goals. Dive attack sits above wander so a target preempts
-        // idle wandering; it holds MOVE, so wander/landing can't run while engaging.
+
         this.goalSelector.addGoal(1, new ArpyTakeoffGoal());
         this.goalSelector.addGoal(2, new DiveAttackGoal());
         this.goalSelector.addGoal(3, new FlightWanderGoal());
         this.goalSelector.addGoal(4, new ArpyLandingGoal());
-        // Ground behaviour — only runs when not flying (flight goals hold MOVE while airborne).
-        // Short stroll interval: the ground rest lasts only ~6-10s and the vanilla default
-        // (avg one attempt per 6s) usually loses the race against takeoff, leaving the arpy
-        // standing idle for the whole rest.
+
         WaterAvoidingRandomStrollGoal groundStroll = new WaterAvoidingRandomStrollGoal(this, 0.8);
         groundStroll.setInterval(25);
         this.goalSelector.addGoal(5, groundStroll);
         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
 
-        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Cow.class, true));
+        this.targetSelector.addGoal(1, new FlyingNearestAttackableTargetGoal<>(this, Cow.class, true, 20.0));
         this.targetSelector.addGoal(2, new HurtByTargetGoal(this));
     }
 
@@ -399,9 +396,9 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         SimpleAnimation takeOff = new SimpleAnimation("take_off",
                 new AnimData(() -> ArpyAnimation.take_off), Loop.ONCE, 0, 0, 1.5F);
         SimpleAnimation idleFly = new SimpleAnimation("idle_fly",
-                new AnimData(() -> ArpyAnimation.idle_fly), Loop.CYCLE, 0, 3, 1.0248F);
+                new AnimData(() -> ArpyAnimation.idle_fly), Loop.CYCLE, 0, 3, 1.0528F);
         SimpleAnimation flySprint = new SimpleAnimation("fly_sprint",
-                new AnimData(() -> ArpyAnimation.fly_sprint), Loop.CYCLE, 0, 2, 1.0248F);
+                new AnimData(() -> ArpyAnimation.fly_sprint), Loop.CYCLE, 0, 2, 1.0085F);
         SimpleAnimation flySprintAngry = new SimpleAnimation("fly_sprint_angry",
                 new AnimData(() -> ArpyAnimation.fly_sprint_angry), Loop.CYCLE, 0, 1, 1.0248F);
         SimpleAnimation diveAttack = new SimpleAnimation("dive_attack",
@@ -420,14 +417,14 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         walk.blendInMs(150).blendOutMs(150);
         // Slow blend INTO the glide pose (flap→glide is where a short crossfade freezes a wing
         // mid-stroke and reads as a snap); blend OUT stays quick so starting to flap is energetic.
-        idleFly.blendInMs(450).blendOutMs(250);
+        idleFly.blendInMs(350).blendOutMs(250);
 
-        // Both fly cycles are authored at the same 1.02s flap; differentiate them by playback
-        // rate so the wing tempo tracks the actual air speed: lazy deep strokes holding
-        // position, quicker drive when covering ground.
-        idleFly.playbackSpeed(0.6F);
-        flySprint.playbackSpeed(1.1F);
-        flySprintAngry.playbackSpeed(1.1F);
+        // idle_fly's hover tempo is now authored into the keyframes themselves — play it at 1:1
+        // (the old 0.6 slowdown was compensation for the previous, faster authoring; applied to
+        // the re-authored cycle it made the hover crawl). The travel flaps keep a small boost so
+        // the wing tempo still tracks air speed.
+        flySprint.playbackSpeed(1.2F);
+        flySprintAngry.playbackSpeed(1.2F);
         flySprint.blendInMs(250).blendOutMs(250);
         flySprintAngry.blendInMs(250).blendOutMs(250);
         takeOff.blendInMs(100).blendOutMs(300);
