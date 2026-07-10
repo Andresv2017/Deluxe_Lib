@@ -60,9 +60,11 @@ import java.util.EnumSet;
  * it won't conflict because the flight wander goal only holds the MOVE flag while airborne.
  *
  * <h3>Visual Pitch/Roll</h3>
- * {@link #flightPitch} and {@link #flightRoll} are calculated server-side each tick and are
- * publicly readable by the model's {@code setupAnim}. Apply them to the body/root bone for
- * realistic banking and nose-up/nose-down during flight.
+ * {@link #flightPitch} and {@link #flightRoll} are recalculated each tick on both sides. The
+ * client derives them from the interpolated position deltas — deltaMovement is NOT synced for
+ * mobs, so a client that read the server formula's inputs would always see ~0 and render the
+ * flight rigidly level. Apply them in the renderer via
+ * {@code net.darkblade.deluxelib.client.render.FlyingMobRenderer} (or your own setupRotations).
  */
 public abstract class AbstractFlyingEntity extends Monster {
 
@@ -85,6 +87,14 @@ public abstract class AbstractFlyingEntity extends Monster {
      */
     private static final EntityDataAccessor<Boolean> DATA_IS_FLYING_MOVING =
             SynchedEntityData.defineId(AbstractFlyingEntity.class, EntityDataSerializers.BOOLEAN);
+    /**
+     * Synced walking flag with hysteresis for ground idle/walk play conditions. deltaMovement
+     * is not synced for mobs (a client-side speed check is unreliable), and a raw server-side
+     * check flickers on brief pathfinding pauses, restarting the idle/walk crossfade every few
+     * ticks — this flag holds the walking state for a few ticks before dropping it.
+     */
+    private static final EntityDataAccessor<Boolean> DATA_IS_GROUND_MOVING =
+            SynchedEntityData.defineId(AbstractFlyingEntity.class, EntityDataSerializers.BOOLEAN);
 
     // -----------------------------------------------------------------------
     // Navigation
@@ -101,6 +111,10 @@ public abstract class AbstractFlyingEntity extends Monster {
     public float flightRoll;
     public float prevFlightRoll;
     private float smoothedVerticalSpeed;
+    // Smoothing state for tickClientRotation() — only ever written on the client.
+    private float clientYawRate;
+    private float clientVerticalSpeed;
+    private float clientHorizontalSpeed;
 
     // -----------------------------------------------------------------------
     // Animation hysteresis — server-side only (play conditions are server-authoritative)
@@ -127,6 +141,8 @@ public abstract class AbstractFlyingEntity extends Monster {
      * {@link #tickFlyingMoving()} drop the sprint-hold timer immediately so the hover
      * animation (idle_fly) appears as soon as the entity stops instead of ~2.5s later. */
     private boolean flightHovering;
+    /** Ticks remaining before {@link #isGroundMoving()} may flip back to false. */
+    private int groundMoveHoldTicks;
 
     // -----------------------------------------------------------------------
     // Timers
@@ -171,12 +187,24 @@ public abstract class AbstractFlyingEntity extends Monster {
             // Resume as plain cruising flight. Takeoff/landing phases are deliberately not
             // restored: if the save happened mid-landing, the restored duration timer is
             // already past its limit, so the entity simply descends and lands again cleanly.
+            startAirborne();
             this.flightDurationTimer = tag.getInt("DlxFlightDuration");
             this.maxFlightTicks = Math.max(1, tag.getInt("DlxMaxFlightTicks"));
-            switchToFlyNav();
-            setFlying(true);
-            this.setNoGravity(true);
         }
+    }
+
+    /**
+     * Puts the entity straight into cruising flight, skipping the takeoff phase. For entities
+     * spawned mid-air (event spawns, summons) that must not start in grounded logic — without
+     * this they float in the air playing the ground idle until the rest timer forces a takeoff.
+     * Call right after adding the entity to the level.
+     */
+    public void startAirborne() {
+        switchToFlyNav();
+        setFlying(true);
+        this.setNoGravity(true);
+        this.flightDurationTimer = 0;
+        this.maxFlightTicks = computeMaxFlightTicks();
     }
 
     // -----------------------------------------------------------------------
@@ -257,7 +285,14 @@ public abstract class AbstractFlyingEntity extends Monster {
         this.entityData.define(DATA_IS_TAKING_OFF, false);
         this.entityData.define(DATA_IS_LANDING, false);
         this.entityData.define(DATA_IS_FLYING_MOVING, false);
+        this.entityData.define(DATA_IS_GROUND_MOVING, false);
     }
+
+    /**
+     * True while walking on the ground, with hysteresis (see {@link #DATA_IS_GROUND_MOVING}).
+     * Use in idle/walk play conditions instead of checking deltaMovement directly.
+     */
+    public boolean isGroundMoving() { return this.entityData.get(DATA_IS_GROUND_MOVING); }
 
     // -----------------------------------------------------------------------
     // Flight lifecycle
@@ -352,6 +387,20 @@ public abstract class AbstractFlyingEntity extends Monster {
     protected double getDescentForwardSpeed() { return 0.25; }
     /** Extra nose-up pitch (degrees) blended in while landing — the flare that sells the touchdown. */
     protected float getFlarePitchUp() { return 12.0f; }
+    /**
+     * Whether the physics flight tilt (flightPitch/flightRoll) keeps applying during the takeoff
+     * phase. Return false when an authored take_off animation owns the pose — the near-vertical
+     * climb otherwise reads as full nose-up layered on top of the keyframes. The tilt then eases
+     * to 0 while taking off and fades back in smoothly once the takeoff completes, so a renderer
+     * using FlyingMobRenderer needs no special handling.
+     */
+    protected boolean applyTiltDuringTakeoff() { return true; }
+    /**
+     * Hard cap on landing duration in ticks. Past it the landing force-completes and gravity
+     * finishes the touchdown (flying entities take no fall damage), so a strict completion
+     * override or step-up bouncing against a slope can never leave the entity stuck landing.
+     */
+    protected int getMaxLandingTicks() { return 100; }
     /** Ticks to hover in place (idle_fly) between wander legs. */
     protected int computeFlightHoverTicks() { return 30 + this.random.nextInt(50); }
 
@@ -438,13 +487,60 @@ public abstract class AbstractFlyingEntity extends Monster {
     }
 
     // -----------------------------------------------------------------------
-    // Visual pitch/roll — calculated server-side, read by model
+    // Direct flight steering — phantom-style velocity blending
+    // -----------------------------------------------------------------------
+    /**
+     * Blends the current velocity toward {@code target} each tick and turns the body with the
+     * capped {@link #getFlightYawTurnSpeed()} rate. Produces smooth arcs with none of the
+     * stair-step bouncing that flying path navigation causes — stop the navigation first and
+     * call this every tick from a goal (circling, approaches, escapes). On a horizontal
+     * collision the velocity deflects upward so the entity climbs over the obstacle.
+     *
+     * @param accel blend factor per tick toward the desired velocity (0.1–0.15 feels heavy
+     *              and gliding, 0.3+ darts). {@code 0.12} matches a phantom-like cruise.
+     */
+    protected void steerTowards(Vec3 target, double speed, double accel) {
+        Vec3 to = target.subtract(this.position());
+        double dist = to.length();
+        if (dist < 0.3) {
+            return;
+        }
+        Vec3 current = this.getDeltaMovement();
+        Vec3 desired = to.scale(speed / dist);
+        Vec3 vel = current.add(desired.subtract(current).scale(accel));
+        if (this.horizontalCollision) {
+            vel = new Vec3(vel.x * 0.5, Math.max(vel.y, 0.2), vel.z * 0.5);
+        }
+        this.setDeltaMovement(vel);
+        if (vel.horizontalDistanceSqr() > 1.0E-4) {
+            faceHeading(vel.x, vel.z, getFlightYawTurnSpeed());
+        }
+    }
+
+    /** Turns body yaw toward the horizontal heading (dx, dz), at most {@code maxTurnDegrees}
+     * per call. The capped turn rate is what feeds a readable banking roll in tickRotation. */
+    protected void faceHeading(double dx, double dz, float maxTurnDegrees) {
+        if (dx * dx + dz * dz < 1.0E-4) {
+            return;
+        }
+        float wantYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+        float newYaw = Mth.approachDegrees(this.getYRot(), wantYaw, maxTurnDegrees);
+        this.setYRot(newYaw);
+        this.yBodyRot = newYaw;
+    }
+
+    // -----------------------------------------------------------------------
+    // Visual pitch/roll — the client recomputes them (deltaMovement isn't synced)
     // -----------------------------------------------------------------------
     private void tickRotation() {
+        if (this.level().isClientSide) {
+            tickClientRotation();
+            return;
+        }
         this.prevFlightPitch = this.flightPitch;
         this.prevFlightRoll = this.flightRoll;
 
-        if (!isFlying() && !isTakingOff()) {
+        if (!isFlying() || (isTakingOff() && !applyTiltDuringTakeoff())) {
             this.flightPitch = Mth.lerp(0.1f, this.flightPitch, 0f);
             this.flightRoll = Mth.lerp(0.1f, this.flightRoll, 0f);
             this.smoothedVerticalSpeed = 0f;
@@ -474,6 +570,46 @@ public abstract class AbstractFlyingEntity extends Monster {
         this.flightRoll = Mth.lerp(0.06f, this.flightRoll, targetRoll);
     }
 
+    /**
+     * Client side: deltaMovement is not synced for mobs, so the server formula's inputs are ~0
+     * here and the model would fly rigidly level. Derive pitch from the actual per-tick position
+     * delta (climb/dive angle via atan2) and roll from the yaw turn rate, both smoothed so the
+     * jitter of interpolated positions doesn't shake the model.
+     */
+    private void tickClientRotation() {
+        float targetPitch = 0f;
+        float targetRoll = 0f;
+        if (isFlying() && (!isTakingOff() || applyTiltDuringTakeoff())) {
+            float vy = (float) (this.getY() - this.yo);
+            double dx = this.getX() - this.xo;
+            double dz = this.getZ() - this.zo;
+            float horiz = (float) Math.sqrt(dx * dx + dz * dz);
+            this.clientVerticalSpeed = Mth.lerp(0.2f, this.clientVerticalSpeed, vy);
+            this.clientHorizontalSpeed = Mth.lerp(0.2f, this.clientHorizontalSpeed, horiz);
+            if (this.clientHorizontalSpeed > 0.01f || Math.abs(this.clientVerticalSpeed) > 0.01f) {
+                // The 0.08 floor keeps atan2 from swinging to ±90° during near-vertical hovers.
+                targetPitch = (float) Math.toDegrees(
+                        Math.atan2(this.clientVerticalSpeed, Math.max(this.clientHorizontalSpeed, 0.08f)));
+                targetPitch = Mth.clamp(targetPitch, -50f, 50f);
+            }
+            if (isLanding()) {
+                targetPitch += getFlarePitchUp();
+            }
+            float yawDelta = Mth.wrapDegrees(this.getYRot() - this.yRotO);
+            this.clientYawRate = Mth.lerp(0.3f, this.clientYawRate, yawDelta);
+            float speedFactor = (float) Math.min(1.0, horiz * 4.0);
+            targetRoll = Mth.clamp(-this.clientYawRate * 12f * speedFactor, -55f, 55f);
+        } else {
+            this.clientYawRate = 0f;
+            this.clientVerticalSpeed = 0f;
+            this.clientHorizontalSpeed = 0f;
+        }
+        this.prevFlightPitch = this.flightPitch;
+        this.prevFlightRoll = this.flightRoll;
+        this.flightPitch = Mth.lerp(0.15f, this.flightPitch, targetPitch);
+        this.flightRoll = Mth.lerp(0.15f, this.flightRoll, targetRoll);
+    }
+
     // -----------------------------------------------------------------------
     // aiStep
     // -----------------------------------------------------------------------
@@ -482,6 +618,7 @@ public abstract class AbstractFlyingEntity extends Monster {
         super.aiStep();
         tickRotation();
         tickFlyingMoving();
+        tickGroundMoving();
 
         if (isFlying() && !isTakingOff() && !isLanding()) {
             this.flightDurationTimer++;
@@ -530,6 +667,28 @@ public abstract class AbstractFlyingEntity extends Monster {
         }
     }
 
+    /** Server side: drives {@link #isGroundMoving()} — see {@link #DATA_IS_GROUND_MOVING}. */
+    private void tickGroundMoving() {
+        if (this.level().isClientSide) return;
+
+        boolean current = this.entityData.get(DATA_IS_GROUND_MOVING);
+        boolean next = current;
+        if (isFlying() || isTakingOff() || isLanding()) {
+            next = false;
+            this.groundMoveHoldTicks = 0;
+        } else if (this.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4) {
+            next = true;
+            this.groundMoveHoldTicks = 6;
+        } else if (this.groundMoveHoldTicks > 0) {
+            --this.groundMoveHoldTicks;
+        } else {
+            next = false;
+        }
+        if (next != current) {
+            this.entityData.set(DATA_IS_GROUND_MOVING, next);
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Goal registration helper
     // -----------------------------------------------------------------------
@@ -554,6 +713,9 @@ public abstract class AbstractFlyingEntity extends Monster {
     // -----------------------------------------------------------------------
     protected class TakeoffGoal extends Goal {
 
+        /** Ticks since the takeoff began — for time-based {@link #shouldCompleteTakeoff()} overrides. */
+        protected int takeoffTicks;
+
         public TakeoffGoal() {
             // No MOVE flag — does not block ground walking goals
         }
@@ -570,11 +732,13 @@ public abstract class AbstractFlyingEntity extends Monster {
 
         @Override
         public void start() {
+            this.takeoffTicks = 0;
             beginTakeoff();
         }
 
         @Override
         public void tick() {
+            ++this.takeoffTicks;
             // Sustain upward lift so the entity visibly rises off the ground.
             // noGravity=true so this velocity isn't fought by gravity; we just override each tick
             // to counteract any braking from the move control.
@@ -705,6 +869,9 @@ public abstract class AbstractFlyingEntity extends Monster {
     // -----------------------------------------------------------------------
     protected class LandingGoal extends Goal {
 
+        /** Ticks since the landing began — drives the {@link #getMaxLandingTicks()} safety. */
+        protected int landingTicks;
+
         public LandingGoal() {
             this.setFlags(EnumSet.of(Flag.MOVE));
         }
@@ -720,22 +887,24 @@ public abstract class AbstractFlyingEntity extends Monster {
         }
 
         @Override
+        public void start() {
+            this.landingTicks = 0;
+        }
+
+        @Override
         public void tick() {
-            // Flare: sink speed eases toward a soft floor as the ground nears, and most of the
-            // incoming glide momentum is kept (0.9) so the entity settles forward onto the ground
-            // instead of stopping dead in the air and dropping the last stretch.
+            ++this.landingTicks;
             Vec3 motion = getDeltaMovement();
             double descentSpeed = computeDescentSpeed();
             setDeltaMovement(motion.x * 0.9, descentSpeed, motion.z * 0.9);
 
-            if (shouldCompleteLanding()) {
+            if (this.landingTicks >= getMaxLandingTicks() || shouldCompleteLanding()) {
                 completeLanding();
             }
         }
 
         private double computeDescentSpeed() {
-            // Proportional sink with a soft floor: brakes as the ground approaches (the flare)
-            // but never stalls short of touchdown.
+
             double distToGround = getY() - findGroundY(getX(), getZ());
             return -Math.max(0.03, Math.min(getLandingDescentSpeed(), distToGround * 0.06));
         }

@@ -110,14 +110,12 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     @Override
     protected double getTakeoffLiftSpeed() { return 0.08; }
 
-    /**
-     * Trigger the landing animation ~0.45 blocks above the ground. The flare descent sinks at
-     * ~0.03 blocks/tick near the ground and completes at 0.1, so the remaining ~0.35 blocks take
-     * ~11 ticks — the 10-tick landing animation ends right at touchdown instead of finishing
-     * mid-air and dropping back to the glide pose (which read as a second landing flare).
-     */
     @Override
     protected double getLandingApproachAltitude() { return 0.45; }
+
+    /** The authored take_off animation owns the pose — no physics nose-up on top of it. */
+    @Override
+    protected boolean applyTiltDuringTakeoff() { return false; }
 
     // -----------------------------------------------------------------------
     // Animation hooks — called by AbstractFlyingEntity at lifecycle transitions
@@ -163,7 +161,6 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     private class ArpyTakeoffGoal extends TakeoffGoal {
         @Override
         public boolean canUse() {
-            // Launch immediately to engage a target instead of waiting out the ground rest.
             LivingEntity target = getTarget();
             boolean engage = !isFlying() && !isTakingOff() && !isLanding()
                     && target != null && target.isAlive();
@@ -239,8 +236,6 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
             setDiving(false);
             setAggressive(false);
             this.phase = Phase.REPOSITION;
-            // Don't leave a downward dive velocity dangling if combat ends mid-dive — it could
-            // carry the arpy into the ground before wander regains control.
             Vec3 m = getDeltaMovement();
             setDeltaMovement(m.x * 0.5, Math.max(m.y, 0.0), m.z * 0.5);
         }
@@ -309,9 +304,6 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
             Vec3 aim = target.position().add(0.0, target.getBbHeight() * 0.6, 0.0);
             steerToward(aim.x, aim.y, aim.z, DIVE_SPEED, 0.5);
 
-            // Damage is applied by dive_attack's HitWindow (see initAnimations), independently of
-            // this goal — this flag only decides when to pull out of the dive. Same range as the
-            // HitWindow's sphere, so in practice it lines up with the actual hit.
             if (!this.struck && distanceToSqr(target) <= STRIKE_RANGE * STRIKE_RANGE) {
                 this.struck = true;
             }
@@ -327,7 +319,6 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         }
 
         private void tickPullUp(@NotNull LivingEntity target) {
-            // Climb up and carry forward past the target, then reposition for the next pass.
             double dx = target.getX() - getX();
             double dz = target.getZ() - getZ();
             double horiz = Math.sqrt(dx * dx + dz * dz);
@@ -344,8 +335,6 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
             }
         }
 
-        /** Eases the velocity toward {@code speed} along the direction to (tx,ty,tz) and turns the
-         * body to face the horizontal heading (feeds the banking roll in tickRotation). */
         private void steerToward(double tx, double ty, double tz, double speed, double accel) {
             double dx = tx - getX();
             double dy = ty - getY();
@@ -367,11 +356,7 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
         }
     }
 
-    /**
-     * Landing completes only when the entity physically touches the ground — the animation
-     * plays during descent and ground contact is the real completion signal.
-     * (The animation is short enough that it finishes before touchdown.)
-     */
+
     private class ArpyLandingGoal extends LandingGoal {
         @Override
         protected boolean shouldCompleteLanding() {

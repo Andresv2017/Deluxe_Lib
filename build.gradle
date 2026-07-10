@@ -120,9 +120,18 @@ tasks.named('jar', Jar).configure {
     finalizedBy 'reobfJar'
 }
 
+// The published jar must be the reobfuscated (SRG) one so consumers can fg.deobf() it, same as
+// a CurseForge jar. finalizedBy alone doesn't guarantee reobfJar runs before the publish copies
+// the file — make the ordering explicit.
+tasks.withType(PublishToMavenLocal).configureEach { dependsOn 'reobfJar' }
+tasks.withType(PublishToMavenRepository).configureEach { dependsOn 'reobfJar' }
+
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
+            // Default artifactId is the project (folder) name "Deluxe_Lib" — pin it to the
+            // mod id so consumers use net.darkblade.deluxelib:deluxelib:<version>.
+            artifactId = mod_id
             artifact jar
         }
     }
