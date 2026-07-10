@@ -1,12 +1,12 @@
-package net.darkblade.deluxelib.entity.ai.automaton.behavior;
+package net.darkblade.deluxelib.entity.ai.cortex.behavior;
 
-import net.darkblade.deluxelib.entity.ai.automaton.StateEnum;
+import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pluggable state-driven AI behavior for the Automaton system.
+ * Pluggable state-driven AI behavior for the Cortex system.
  *
  * <p>A {@code Behavior} drives an entity while its associated state is active.
  * It may request transitions to other states by returning a target state id from {@link #tick}.</p>

@@ -1,0 +1,176 @@
+package net.darkblade.deluxelib.entity;
+
+import net.darkblade.deluxelib.entity.ai.cortex.Cortex;
+import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
+import net.darkblade.deluxelib.entity.ai.cortex.goal.CortexGoal;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Base class for hostile mobs driven by an {@link Cortex} FSM.
+ *
+ * <p>Handles all the wiring that every cortex-driven entity would otherwise repeat:</p>
+ * <ul>
+ *   <li>Builds the cortex and installs it as a {@link CortexGoal} (priority 1,
+ *       behind a {@link FloatGoal} at 0). Extra goals go in {@link #registerExtraGoals()}.</li>
+ *   <li>Syncs the current state id to the client every tick ({@link #syncedState()}).</li>
+ *   <li>Forwards {@code hurt}, {@code die}, {@code setTarget} and effect events to the FSM.</li>
+ * </ul>
+ *
+ * <p>Note that goals are only registered server-side, so {@link #getCortex()} is
+ * {@code null} on the client; use {@link #syncedState()} there.</p>
+ *
+ * @param <E> the concrete entity type (self-referential)
+ * @param <S> state enum type
+ */
+public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enum<S> & StateEnum> extends Monster {
+
+    private static final EntityDataAccessor<Integer> CURRENT_STATE =
+            SynchedEntityData.defineId(CortexMonster.class, EntityDataSerializers.INT);
+
+    @Nullable
+    private Cortex<E, S> cortex;
+
+    private S[] stateValues;
+
+    protected CortexMonster(EntityType<? extends Monster> type, Level level) {
+        super(type, level);
+    }
+
+    /**
+     * Builds this entity's FSM. Called once during construction (from {@code registerGoals}),
+     * so it must not rely on subclass fields being initialized.
+     */
+    protected abstract Cortex<E, S> buildCortex();
+
+    /**
+     * Initial/fallback state. Must return a constant; called during construction.
+     */
+    protected abstract S defaultState();
+
+    /**
+     * Hook for additional vanilla goals. The cortex's {@link CortexGoal}
+     * monopolizes MOVE/LOOK at priority 1, so extra goals should not compete for those flags.
+     */
+    protected void registerExtraGoals() {
+        ;;
+    }
+
+    @SuppressWarnings("unchecked")
+    protected final E typedSelf() {
+        return (E) this;
+    }
+
+    @Override
+    protected void registerGoals() {
+        this.goalSelector.addGoal(0, new FloatGoal(this));
+
+        this.cortex = buildCortex();
+        this.goalSelector.addGoal(1, new CortexGoal<>(typedSelf(), this.cortex));
+
+        registerExtraGoals();
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.getEntityData().define(CURRENT_STATE, defaultState().id());
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide && this.cortex != null) {
+            this.getEntityData().set(CURRENT_STATE, this.cortex.currentStateId());
+        }
+    }
+
+    /**
+     * Current server-side state (source of truth for play conditions and behaviors)
+     */
+    public S serverState() {
+        if (this.cortex == null) {
+            return defaultState();
+        }
+        final S state = this.cortex.currentState();
+        return state != null ? state : defaultState();
+    }
+
+    /**
+     * Synced state, readable client-side (renderer, debug)
+     */
+    public S syncedState() {
+        final int id = this.getEntityData().get(CURRENT_STATE);
+        for (final S state : stateValues()) {
+            if (state.id() == id) {
+                return state;
+            }
+        }
+        return defaultState();
+    }
+
+    private S[] stateValues() {
+        if (this.stateValues == null) {
+            this.stateValues = defaultState().getDeclaringClass().getEnumConstants();
+        }
+        return this.stateValues;
+    }
+
+    /**
+     * The FSM instance, or {@code null} on the client (goals are server-only)
+     */
+    @Nullable
+    public Cortex<E, S> getCortex() {
+        return this.cortex;
+    }
+
+    @Override
+    public boolean hurt(@NotNull DamageSource source, float amount) {
+        final boolean wasHurt = super.hurt(source, amount);
+
+        if (wasHurt && !level().isClientSide && this.cortex != null) {
+            this.cortex.onDamaged(typedSelf(), source, amount);
+        }
+
+        return wasHurt;
+    }
+
+    @Override
+    public void die(@NotNull DamageSource damageSource) {
+        if (!level().isClientSide && this.cortex != null) {
+            this.cortex.onDeath(typedSelf());
+        }
+        super.die(damageSource);
+    }
+
+    @Override
+    public void setTarget(@Nullable LivingEntity target) {
+        final LivingEntity previous = getTarget();
+        super.setTarget(target);
+
+        if (!level().isClientSide && this.cortex != null) {
+            this.cortex.onTargetChanged(typedSelf(), previous, target);
+        }
+    }
+
+    @Override
+    protected void onEffectAdded(@NotNull MobEffectInstance effectInstance, @Nullable Entity source) {
+        super.onEffectAdded(effectInstance, source);
+
+        if (!level().isClientSide && this.cortex != null) {
+            this.cortex.onEffectAdded(typedSelf(), effectInstance);
+        }
+    }
+
+}

@@ -1,7 +1,7 @@
-package net.darkblade.deluxelib.entity.ai.automaton;
+package net.darkblade.deluxelib.entity.ai.cortex;
 
 /**
- * Contract for state enums used by the {@link Automaton} system.
+ * Contract for state enums used by the {@link Cortex} system.
  *
  * Each constant must provide a stable integer id that uniquely identifies the state.
  */

@@ -1,8 +1,8 @@
-package net.darkblade.deluxelib.entity.ai.automaton;
+package net.darkblade.deluxelib.entity.ai.cortex;
 
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.Behavior;
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.BehaviorContext;
-import net.darkblade.deluxelib.entity.ai.automaton.target.Targeting;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.Behavior;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
+import net.darkblade.deluxelib.entity.ai.cortex.target.Targeting;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 /**
- * Generic finite-state machine (state automaton) for entity AI.
+ * Generic finite-state machine ("combat brain") for entity AI.
  *
  * <p>Maps state ids (from {@link StateEnum}) to {@link Behavior} instances. Each tick the active
  * behavior is updated and may request a transition by returning a target state id. Transitions
@@ -35,7 +35,7 @@ import java.util.*;
  * @param <E> entity type
  * @param <S> state enum type (must implement {@link StateEnum})
  */
-public class Automaton<E, S extends Enum<S> & StateEnum> {
+public class Cortex<E, S extends Enum<S> & StateEnum> {
 
     private final Int2ObjectMap<Behavior<E, S>> behaviors;
     private final Map<Integer, IntSet> blockedTransitions;
@@ -54,7 +54,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     @Nullable
     private final Targeting<? super E> targeting;
 
-    private Automaton(Builder<E, S> builder) {
+    private Cortex(Builder<E, S> builder) {
         this.behaviors = builder.behaviors;
         this.blockedTransitions = builder.blockedTransitions;
         this.globalRules = builder.globalRules;
@@ -70,7 +70,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Initializes the automaton in its initial state
+     * Initializes the cortex in its initial state
      */
     public void start(E entity) {
         currentBehavior = behaviors.get(currentStateId);
@@ -95,7 +95,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Stops the automaton and exits the current working behavior
+     * Stops the cortex and exits the current working behavior
      */
     public void stop(E entity) {
         if (currentBehavior != null) {
@@ -109,8 +109,8 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Ticks the current automaton (this method, along with {@link #start} and {@link #stop} must be called for the automaton to work). The helper
-     * goal class {@link net.darkblade.deluxelib.entity.ai.automaton.goal.StateMachineGoal} does this job automatically.
+     * Ticks the current cortex (this method, along with {@link #start} and {@link #stop} must be called for the cortex to work). The helper
+     * goal class {@link net.darkblade.deluxelib.entity.ai.cortex.goal.CortexGoal} does this job automatically.
      */
     public void tick(E entity) {
         if (currentBehavior == null) {
@@ -159,7 +159,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Notifies the automaton that the entity in this context took damage
+     * Notifies the cortex that the entity in this context took damage
      */
     public void onDamaged(E entity, @Nullable DamageSource source, float amount) {
         if (currentBehavior == null) {
@@ -180,7 +180,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Notifies the automaton that the entity in this context died
+     * Notifies the cortex that the entity in this context died
      */
     public void onDeath(E entity) {
         if (currentBehavior != null) {
@@ -190,7 +190,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Notifies the automaton that the target of the entity in this context has changed
+     * Notifies the cortex that the target of the entity in this context has changed
      */
     public void onTargetChanged(E entity, @Nullable LivingEntity previousTarget, @Nullable LivingEntity newTarget) {
         if (currentBehavior != null) {
@@ -200,7 +200,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
     }
 
     /**
-     * Notifies the automaton that an effect has been applied to the entity in this context
+     * Notifies the cortex that an effect has been applied to the entity in this context
      */
     public void onEffectAdded(E entity, @Nullable MobEffectInstance effectInstance) {
         if (currentBehavior != null) {
@@ -428,11 +428,11 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
         }
 
         /**
-         * Builds the automaton.
+         * Builds the cortex.
          *
          * @throws IllegalStateException if the initial state has no registered behavior
          */
-        public Automaton<E, S> build() {
+        public Cortex<E, S> build() {
             if (!behaviors.containsKey(initialState.id())) {
                 throw new IllegalStateException(
                         String.format("[DeluxeLib] Initial state '%s' (id=%d) has no registered behavior", initialState.name(), initialState.id())
@@ -440,7 +440,7 @@ public class Automaton<E, S extends Enum<S> & StateEnum> {
 
             }
 
-            return new Automaton<>(this);
+            return new Cortex<>(this);
         }
 
     }

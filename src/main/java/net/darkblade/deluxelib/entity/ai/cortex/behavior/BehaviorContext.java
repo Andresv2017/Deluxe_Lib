@@ -1,11 +1,11 @@
-package net.darkblade.deluxelib.entity.ai.automaton.behavior;
+package net.darkblade.deluxelib.entity.ai.cortex.behavior;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 
 import java.util.Map;
 
 /**
- * Per-entity context store (a modified implementation of the blackboard from the behavior tree pattern) for Automaton behaviors.
+ * Per-entity context store (a modified implementation of the blackboard from the behavior tree pattern) for Cortex behaviors.
  *
  * <p>Data is stored in two layers:</p>
  * <ul>
@@ -77,7 +77,7 @@ public class BehaviorContext {
     }
 
     /**
-     * Clears transient data only. Called automatically by the automaton on state transitions
+     * Clears transient data only. Called automatically by the cortex on state transitions
      */
     public void clearTransient() {
         transientData.clear();

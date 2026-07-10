@@ -1,6 +1,6 @@
-package net.darkblade.deluxelib.entity.ai.automaton.target.impl;
+package net.darkblade.deluxelib.entity.ai.cortex.target.impl;
 
-import net.darkblade.deluxelib.entity.ai.automaton.target.Targeting;
+import net.darkblade.deluxelib.entity.ai.cortex.target.Targeting;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;

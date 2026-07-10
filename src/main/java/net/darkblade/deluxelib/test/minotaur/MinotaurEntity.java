@@ -7,32 +7,28 @@ import net.darkblade.deluxelib.anim.MobAnimator;
 import net.darkblade.deluxelib.anim.SimpleAnimation;
 import net.darkblade.deluxelib.combat.AttackShape;
 import net.darkblade.deluxelib.combat.HitWindow;
-import net.darkblade.deluxelib.entity.ai.automaton.Automaton;
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.BehaviorContext;
-import net.darkblade.deluxelib.entity.ai.automaton.goal.StateMachineGoal;
-import net.darkblade.deluxelib.entity.ai.automaton.target.impl.CompositeTargeting;
-import net.darkblade.deluxelib.entity.ai.automaton.target.impl.HurtByAttackerTargeting;
-import net.darkblade.deluxelib.entity.ai.automaton.target.impl.NearestEntityTargeting;
+import net.darkblade.deluxelib.entity.CortexMonster;
+import net.darkblade.deluxelib.entity.ai.cortex.Cortex;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.impl.AnimatedMeleeBehavior;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.impl.ChaseTargetBehavior;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.impl.GuardBehavior;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.impl.TimedAnimationBehavior;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.impl.WanderBehavior;
+import net.darkblade.deluxelib.entity.ai.cortex.target.impl.CompositeTargeting;
+import net.darkblade.deluxelib.entity.ai.cortex.target.impl.HurtByAttackerTargeting;
+import net.darkblade.deluxelib.entity.ai.cortex.target.impl.NearestEntityTargeting;
 import net.darkblade.deluxelib.entity.ai.pathing.DirectionalMoveControl;
 import net.darkblade.deluxelib.entity.ai.rotation.SmoothBodyRotationControl;
 import net.darkblade.deluxelib.test.minotaur.behavior.ChargeHitBehavior;
 import net.darkblade.deluxelib.test.minotaur.behavior.ChargeRunBehavior;
 import net.darkblade.deluxelib.test.minotaur.behavior.ChargeStunBehavior;
 import net.darkblade.deluxelib.test.minotaur.behavior.ChargeWindupBehavior;
-import net.darkblade.deluxelib.test.minotaur.behavior.ChaseBehavior;
-import net.darkblade.deluxelib.test.minotaur.behavior.CombatIdleBehavior;
-import net.darkblade.deluxelib.test.minotaur.behavior.IdleBehavior;
-import net.darkblade.deluxelib.test.minotaur.behavior.MeleeAttackBehavior;
-import net.darkblade.deluxelib.test.minotaur.behavior.SpottedBehavior;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
-import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -40,22 +36,19 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Mini-boss minotauro: esqueleto de cableado del sistema Automaton + MobAnimator.
+ * Mini-boss minotauro: esqueleto de cableado del sistema Cortex + MobAnimator.
  *
- * <p>La IA vive completa en el FSM ({@link MinotaurState} → behaviors); las animaciones
- * están registradas con sus duraciones y HitWindows pero SIN definiciones de keyframes
- * todavía (ver TODO en {@link #initAnimations()}). No registrar en TestRegistry ni
- * conectar renderer hasta tener las animaciones de Blockbench.</p>
+ * <p>El boilerplate (sync de estado, reenvío de eventos al FSM, goal del cortex)
+ * vive en {@link CortexMonster}. Aquí solo queda lo propio del minotauro: su
+ * repertorio de ataques ({@link #pickAttack}), la embestida y las animaciones.</p>
+ *
+ * <p>Las animaciones están registradas con sus duraciones y HitWindows pero SIN
+ * definiciones de keyframes todavía (ver TODO en {@link #initAnimations()}). No
+ * registrar en TestRegistry ni conectar renderer hasta tener las de Blockbench.</p>
  */
-public class MinotaurEntity extends Monster implements IAnimateable<MinotaurEntity> {
-
-    /** Estado del FSM syncado al cliente (para renderer/debug; la lógica es server-side). */
-    private static final EntityDataAccessor<Integer> CURRENT_STATE =
-            SynchedEntityData.defineId(MinotaurEntity.class, EntityDataSerializers.INT);
+public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState> implements IAnimateable<MinotaurEntity> {
 
     private final MobAnimator<MinotaurEntity> animator;
-
-    private Automaton<MinotaurEntity, MinotaurState> automaton;
 
     public MinotaurEntity(EntityType<? extends MinotaurEntity> type, Level level) {
         super(type, level);
@@ -80,29 +73,44 @@ public class MinotaurEntity extends Monster implements IAnimateable<MinotaurEnti
     // ------------------------------------------------------------------
 
     @Override
-    protected void registerGoals() {
-        this.goalSelector.addGoal(0, new FloatGoal(this));
-
-        this.automaton = buildAutomaton();
-        this.goalSelector.addGoal(1, new StateMachineGoal<>(this, this.automaton));
-        // Sin target goals vanilla: la adquisición de objetivo la hace el Targeting del automaton
+    protected MinotaurState defaultState() {
+        return MinotaurState.IDLE;
     }
 
-    private Automaton<MinotaurEntity, MinotaurState> buildAutomaton() {
-        return Automaton.<MinotaurEntity, MinotaurState>builder(MinotaurState.IDLE)
-                .register(MinotaurState.IDLE, new IdleBehavior())
-                .register(MinotaurState.SPOTTED, new SpottedBehavior())
-                .register(MinotaurState.CHASE, new ChaseBehavior())
-                .register(MinotaurState.COMBAT_IDLE, new CombatIdleBehavior())
+    @Override
+    protected Cortex<MinotaurEntity, MinotaurState> buildCortex() {
+        return Cortex.<MinotaurEntity, MinotaurState>builder(MinotaurState.IDLE)
+                .register(MinotaurState.IDLE,
+                        new WanderBehavior<MinotaurEntity, MinotaurState>(MinotaurCtx.WALK_SPEED)
+                                .onTargetFound(MinotaurState.SPOTTED))
+                .register(MinotaurState.SPOTTED,
+                        new TimedAnimationBehavior<MinotaurEntity, MinotaurState>(
+                                "target_spotted", MinotaurCtx.SPOTTED_ROAR_TICKS, MinotaurState.COMBAT_IDLE)
+                                .faceTarget())
+                .register(MinotaurState.CHASE,
+                        new ChaseTargetBehavior<MinotaurEntity, MinotaurState>(MinotaurCtx.RUN_SPEED, MinotaurEntity::pickAttack)
+                                .guard(MinotaurState.COMBAT_IDLE, MinotaurCtx.MELEE_RANGE))
+                .register(MinotaurState.COMBAT_IDLE,
+                        new GuardBehavior<MinotaurEntity, MinotaurState>(MinotaurEntity::pickAttack)
+                                .chase(MinotaurState.CHASE, MinotaurCtx.MELEE_RANGE + 1.0F))
                 // Combo horizontal: A encadena a B (75%) si el objetivo sigue en rango
                 .register(MinotaurState.ATTACK_HORIZONTAL_1,
-                        new MeleeAttackBehavior("attack_horizontal_1", 15, 6, MinotaurState.ATTACK_HORIZONTAL_2, 0.75F))
+                        new AnimatedMeleeBehavior<MinotaurEntity, MinotaurState>("attack_horizontal_1", 15, MinotaurState.COMBAT_IDLE)
+                                .faceTargetUntil(6)
+                                .combo(MinotaurState.ATTACK_HORIZONTAL_2, 0.75F, MinotaurCtx.MELEE_RANGE + 0.5F)
+                                .cooldown(MinotaurCtx.NEXT_MELEE_TIME, MinotaurCtx.MELEE_COOLDOWN))
                 .register(MinotaurState.ATTACK_HORIZONTAL_2,
-                        new MeleeAttackBehavior("attack_horizontal_2", 15, 4))
+                        new AnimatedMeleeBehavior<MinotaurEntity, MinotaurState>("attack_horizontal_2", 15, MinotaurState.COMBAT_IDLE)
+                                .faceTargetUntil(4)
+                                .cooldown(MinotaurCtx.NEXT_MELEE_TIME, MinotaurCtx.MELEE_COOLDOWN))
                 .register(MinotaurState.ATTACK_VERTICAL,
-                        new MeleeAttackBehavior("attack_vertical", 35, 16))
+                        new AnimatedMeleeBehavior<MinotaurEntity, MinotaurState>("attack_vertical", 35, MinotaurState.COMBAT_IDLE)
+                                .faceTargetUntil(16)
+                                .cooldown(MinotaurCtx.NEXT_MELEE_TIME, MinotaurCtx.MELEE_COOLDOWN))
                 .register(MinotaurState.ATTACK_PUSH,
-                        new MeleeAttackBehavior("attack_push", 12, 3))
+                        new AnimatedMeleeBehavior<MinotaurEntity, MinotaurState>("attack_push", 12, MinotaurState.COMBAT_IDLE)
+                                .faceTargetUntil(3)
+                                .cooldown(MinotaurCtx.NEXT_MELEE_TIME, MinotaurCtx.MELEE_COOLDOWN))
                 .register(MinotaurState.CHARGE_WINDUP, new ChargeWindupBehavior())
                 .register(MinotaurState.CHARGE_RUN, new ChargeRunBehavior())
                 .register(MinotaurState.CHARGE_HIT, new ChargeHitBehavior())
@@ -133,8 +141,9 @@ public class MinotaurEntity extends Monster implements IAnimateable<MinotaurEnti
     }
 
     /**
-     * Selección de ataque compartida por CHASE y COMBAT_IDLE. Devuelve null si
-     * nada es viable (cooldowns / rango) y hay que seguir persiguiendo o guardando.
+     * Selección de ataque compartida por CHASE y COMBAT_IDLE (vía AttackSelector).
+     * Devuelve null si nada es viable (cooldowns / rango) y hay que seguir
+     * persiguiendo o guardando.
      */
     @Nullable
     public MinotaurState pickAttack(BehaviorContext ctx) {
@@ -170,55 +179,15 @@ public class MinotaurEntity extends Monster implements IAnimateable<MinotaurEnti
     }
 
     // ------------------------------------------------------------------
-    // Sync de estado al cliente + reenvío de eventos al FSM
+    // Reacciones (el reenvío de eventos al FSM lo hace CortexMonster)
     // ------------------------------------------------------------------
-
-    @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.getEntityData().define(CURRENT_STATE, MinotaurState.IDLE.id());
-    }
-
-    @Override
-    public void tick() {
-        super.tick();
-        if (!level().isClientSide && this.automaton != null) {
-            this.getEntityData().set(CURRENT_STATE, this.automaton.currentStateId());
-        }
-    }
-
-    /** Estado actual server-side (fuente de verdad para play conditions y behaviors). */
-    public MinotaurState serverState() {
-        if (this.automaton == null) {
-            return MinotaurState.IDLE;
-        }
-        final MinotaurState state = this.automaton.currentState();
-        return state != null ? state : MinotaurState.IDLE;
-    }
-
-    /** Estado syncado, legible en cliente (renderer, debug). */
-    public MinotaurState syncedState() {
-        final int id = this.getEntityData().get(CURRENT_STATE);
-        for (MinotaurState state : MinotaurState.values()) {
-            if (state.id() == id) {
-                return state;
-            }
-        }
-        return MinotaurState.IDLE;
-    }
-
-    public Automaton<MinotaurEntity, MinotaurState> getAutomaton() {
-        return this.automaton;
-    }
 
     @Override
     public boolean hurt(@NotNull DamageSource source, float amount) {
         final boolean wasHurt = super.hurt(source, amount);
 
-        if (wasHurt && !level().isClientSide && this.automaton != null) {
-            this.automaton.onDamaged(this, source, amount);
-
-            // Flinch de hurt solo fuera de los swings (super armor durante ataques/embestida)
+        // Flinch de hurt solo fuera de los swings (super armor durante ataques/embestida)
+        if (wasHurt && !level().isClientSide) {
             final MinotaurState state = serverState();
             if (state == MinotaurState.IDLE || state == MinotaurState.CHASE
                     || state == MinotaurState.COMBAT_IDLE || state == MinotaurState.CHARGE_STUN) {
@@ -231,9 +200,6 @@ public class MinotaurEntity extends Monster implements IAnimateable<MinotaurEnti
 
     @Override
     public void die(@NotNull DamageSource damageSource) {
-        if (!level().isClientSide && this.automaton != null) {
-            this.automaton.onDeath(this);
-        }
         super.die(damageSource);
         this.animator.play(this.animator.getByName("death"));
     }
@@ -246,16 +212,6 @@ public class MinotaurEntity extends Monster implements IAnimateable<MinotaurEnti
         if (this.deathTime >= 40 && !this.level().isClientSide() && !this.isRemoved()) {
             this.level().broadcastEntityEvent(this, (byte) 60);
             this.remove(RemovalReason.KILLED);
-        }
-    }
-
-    @Override
-    public void setTarget(@Nullable LivingEntity target) {
-        final LivingEntity previous = getTarget();
-        super.setTarget(target);
-
-        if (!level().isClientSide && this.automaton != null) {
-            this.automaton.onTargetChanged(this, previous, target);
         }
     }
 

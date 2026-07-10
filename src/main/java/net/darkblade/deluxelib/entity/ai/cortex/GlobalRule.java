@@ -1,6 +1,6 @@
-package net.darkblade.deluxelib.entity.ai.automaton;
+package net.darkblade.deluxelib.entity.ai.cortex;
 
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.BehaviorContext;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
 import org.jetbrains.annotations.Nullable;
 
 /**

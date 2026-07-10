@@ -1,10 +1,10 @@
-package net.darkblade.deluxelib.entity.ai.automaton.target;
+package net.darkblade.deluxelib.entity.ai.cortex.target;
 
 import net.minecraft.world.damagesource.DamageSource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pluggable targeting system for the Automaton.
+ * Pluggable targeting system for the Cortex.
  *
  * <p>Allows custom target acquisition strategies (proximity, line-of-sight, hurt by, etc.)
  * to be composed without relying on vanilla target goals.</p>

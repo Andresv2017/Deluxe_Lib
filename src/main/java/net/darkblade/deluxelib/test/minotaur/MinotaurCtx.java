@@ -1,10 +1,10 @@
 package net.darkblade.deluxelib.test.minotaur;
 
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.BehaviorData;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorData;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Claves del {@link net.darkblade.deluxelib.entity.ai.automaton.behavior.BehaviorContext}
+ * Claves del {@link net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext}
  * y constantes de tuning del minotauro, en un solo lugar.
  */
 public final class MinotaurCtx {

@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.test.minotaur;
 
-import net.darkblade.deluxelib.entity.ai.automaton.StateEnum;
+import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
 
 /**
  * Estados de IA del minotauro. Los ids son estables (se syncan al cliente como int),

@@ -1,7 +1,7 @@
 package net.darkblade.deluxelib.test.minotaur.behavior;
 
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.Behavior;
-import net.darkblade.deluxelib.entity.ai.automaton.behavior.BehaviorContext;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.Behavior;
+import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
 import net.darkblade.deluxelib.test.minotaur.MinotaurCtx;
 import net.darkblade.deluxelib.test.minotaur.MinotaurEntity;
 import net.darkblade.deluxelib.test.minotaur.MinotaurState;

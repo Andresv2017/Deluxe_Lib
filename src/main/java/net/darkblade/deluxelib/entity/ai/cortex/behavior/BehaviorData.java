@@ -1,9 +1,9 @@
-package net.darkblade.deluxelib.entity.ai.automaton.behavior;
+package net.darkblade.deluxelib.entity.ai.cortex.behavior;
 
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Type-safe key generator for data persistence in {@link BehaviorContext} when permuting between automaton states.
+ * Type-safe key generator for data persistence in {@link BehaviorContext} when permuting between cortex states.
  *
  * <p>Keys are identified by their string name and carry a default value
  * that is returned when no value has been stored.</p>
