@@ -89,6 +89,8 @@ public class AthenianEntity extends GuardingMeleeEntity {
         AnimData guardData      = new AnimData(() -> AthenianAnimation.GUARD);
         AnimData guardLeftData  = new AnimData(() -> AthenianAnimation.GUARD_LEFT);
         AnimData guardRightData = new AnimData(() -> AthenianAnimation.GUARD_RIGHT);
+        AnimData deathData      = new AnimData(() -> AthenianAnimation.DEATH);
+        AnimData death2Data     = new AnimData(() -> AthenianAnimation.DEATH2);
 
         SimpleAnimation idle        = new SimpleAnimation("idle",         idleData,        Loop.CYCLE, 0, 3, 2.0F);
         SimpleAnimation walk        = new SimpleAnimation("walk",         walkData,        Loop.CYCLE, 0, 2, 1.3514F);
@@ -98,10 +100,15 @@ public class AthenianEntity extends GuardingMeleeEntity {
         SimpleAnimation guard       = new SimpleAnimation("guard",        guardData,       Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
+        SimpleAnimation death       = new SimpleAnimation("death",        deathData,       Loop.ONCE,  0, 0, 2.1667F);
+        SimpleAnimation death2      = new SimpleAnimation("death2",       death2Data,      Loop.ONCE,  0, 0, 2.0F);
 
         idle.blendInMs(150).blendOutMs(150);
         walk.blendInMs(150).blendOutMs(150);
         run.blendInMs(150).blendOutMs(150);
+        // blockAdditive: a corpse must not keep tracking the player with the look-at layer.
+        death.blendInMs(150).blockAdditive();
+        death2.blendInMs(150).blockAdditive();
 
         // Shield blocks whenever it's animated up: the whole guard cycle, plus the tail of an
         // attack where the shield has already swung into the guard position. The trail bridges the
@@ -174,6 +181,7 @@ public class AthenianEntity extends GuardingMeleeEntity {
         );
 
         this.animator.register(idle).register(walk).register(run).register(attack).register(attackSlice)
-                     .register(guard).register(guardLeft).register(guardRight);
+                     .register(guard).register(guardLeft).register(guardRight)
+                     .registerDeath(death, death2);
     }
 }

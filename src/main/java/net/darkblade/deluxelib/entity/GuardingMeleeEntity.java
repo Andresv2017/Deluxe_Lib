@@ -69,6 +69,13 @@ public abstract class GuardingMeleeEntity extends Monster implements IAnimateabl
         return super.hurt(source, amount);
     }
 
+    /** Corpse lingers until the death variant registered via
+     * {@code MobAnimator#registerDeath} finishes (vanilla removes at 20 ticks). */
+    @Override
+    protected void tickDeath() {
+        this.getAnimator().tickDeath();
+    }
+
     @Mod.EventBusSubscriber(modid = DeluxeLib.ID)
     public static final class ShieldEvents {
         @SubscribeEvent

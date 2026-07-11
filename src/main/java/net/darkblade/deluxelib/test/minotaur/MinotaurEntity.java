@@ -198,25 +198,9 @@ public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState>
         return wasHurt;
     }
 
-    @Override
-    public void die(@NotNull DamageSource damageSource) {
-        super.die(damageSource);
-        this.animator.play(this.animator.getByName("death"));
-    }
-
-    @Override
-    protected void tickDeath() {
-        // La animación de muerte dura 40 ticks (vanilla remueve a los 20): caída de
-        // rodillas + desplome + último suspiro antes del desvanecimiento y el loot
-        ++this.deathTime;
-        if (this.deathTime >= 40 && !this.level().isClientSide() && !this.isRemoved()) {
-            this.level().broadcastEntityEvent(this, (byte) 60);
-            this.remove(RemovalReason.KILLED);
-        }
-    }
-
     // ------------------------------------------------------------------
-    // Animaciones
+    // Animaciones (muerte: registerDeath dispara la animación al morir y
+    // retrasa la eliminación hasta que termina — ver MobAnimator)
     // ------------------------------------------------------------------
 
     @Override
@@ -321,7 +305,7 @@ public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState>
 
         this.animator
                 .register(idle).register(walk).register(run).register(combatIdle).register(chargeLoop)
-                .register(hurt).register(death)
+                .register(hurt).registerDeath(death)
                 .register(spotted).register(horizontal1).register(horizontal2)
                 .register(vertical).register(push)
                 .register(chargeStart).register(chargeHit).register(chargeStun);

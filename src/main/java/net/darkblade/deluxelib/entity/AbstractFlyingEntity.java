@@ -162,6 +162,18 @@ public abstract class AbstractFlyingEntity extends Monster {
         // Navigation is built in createNavigation(); moveControl stays default until first flight.
     }
 
+    /** Corpse lingers until the death variant registered via {@code MobAnimator#registerDeath}
+     * finishes (vanilla removes at 20 ticks). AbstractFlyingEntity itself doesn't require
+     * IAnimateable, so non-animated subclasses fall through to vanilla behavior. */
+    @Override
+    protected void tickDeath() {
+        if (this instanceof net.darkblade.deluxelib.anim.IAnimateable<?> animateable) {
+            animateable.getAnimator().tickDeath();
+        } else {
+            super.tickDeath();
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Persistence — the flight EDAs aren't saved to NBT, so without this a chunk
     // reload drops a mid-flight entity back into grounded logic while it floats

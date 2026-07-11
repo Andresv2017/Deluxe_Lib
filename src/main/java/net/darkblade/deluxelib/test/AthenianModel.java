@@ -31,14 +31,18 @@ public class AthenianModel extends HierarchicalModel<AthenianEntity> {
 
     public AthenianModel(ModelPart root) {
         this.root = root;
-        this.head = root.getChild("root").getChild("spartan").getChild("waist").getChild("head");
+        this.head = root.getChild("base").getChild("spartan").getChild("waist").getChild("head");
     }
 
     public static LayerDefinition createBodyLayer() {
         MeshDefinition meshdefinition = new MeshDefinition();
         PartDefinition partdefinition = meshdefinition.getRoot();
 
-        PartDefinition root = partdefinition.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offset(0.0F, 12.0F, 0.0F));
+        // Named "base", NOT "root": HierarchicalModel.getAnyDescendantWithName special-cases the
+        // name "root" to the invisible baked layer root (pivot Y=0, 1.5 blocks up), so animation
+        // channels on a bone called "root" would rotate around the wrong pivot. Keep the
+        // Blockbench bone renamed to match.
+        PartDefinition root = partdefinition.addOrReplaceChild("base", CubeListBuilder.create(), PartPose.offset(0.0F, 12.0F, 0.0F));
         PartDefinition spartan = root.addOrReplaceChild("spartan", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
         PartDefinition waist = spartan.addOrReplaceChild("waist", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 

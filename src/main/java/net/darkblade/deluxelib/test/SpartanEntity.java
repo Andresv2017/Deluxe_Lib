@@ -83,6 +83,8 @@ public class SpartanEntity extends GuardingMeleeEntity {
         AnimData guardData      = new AnimData(() -> SpartanAnimation.GUARD);
         AnimData guardLeftData  = new AnimData(() -> SpartanAnimation.GUARD_LEFT);
         AnimData guardRightData = new AnimData(() -> SpartanAnimation.GUARD_RIGHT);
+        AnimData deathData      = new AnimData(() -> SpartanAnimation.DEATH);
+        AnimData death2Data     = new AnimData(() -> SpartanAnimation.DEATH2);
 
         SimpleAnimation idle        = new SimpleAnimation("idle",         idleData,        Loop.CYCLE, 0, 3, 2.0F);
         SimpleAnimation walk        = new SimpleAnimation("walk",         walkData,        Loop.CYCLE, 0, 2, 1.3514F);
@@ -91,12 +93,17 @@ public class SpartanEntity extends GuardingMeleeEntity {
         SimpleAnimation guard       = new SimpleAnimation("guard",        guardData,       Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
         SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
+        SimpleAnimation death       = new SimpleAnimation("death",        deathData,       Loop.ONCE,  0, 0, 2.0F);
+        SimpleAnimation death2      = new SimpleAnimation("death2",       death2Data,      Loop.ONCE,  0, 0, 2.0F);
 
         // Per-animation blend tuning, matching Athenian: responsive locomotion swaps, attacks
         // that commit fast (200ms in) and settle slow out of the swing (300ms out).
         idle.blendInMs(150).blendOutMs(150);
         walk.blendInMs(150).blendOutMs(150);
         run.blendInMs(150).blendOutMs(150);
+        // blockAdditive: a corpse must not keep tracking the player with the look-at layer.
+        death.blendInMs(150).blockAdditive();
+        death2.blendInMs(150).blockAdditive();
 
         // Shield blocks while guarding. Spartan's attack doesn't recover into the guard pose (its
         // shield stays down through the swing), so only the guard cycle grants immunity — no
@@ -144,6 +151,7 @@ public class SpartanEntity extends GuardingMeleeEntity {
         );
 
         this.animator.register(idle).register(walk).register(run).register(attack)
-                .register(guard).register(guardLeft).register(guardRight);
+                .register(guard).register(guardLeft).register(guardRight)
+                .registerDeath(death, death2);
     }
 }

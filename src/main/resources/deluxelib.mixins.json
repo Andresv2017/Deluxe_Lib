@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "deluxelib.refmap.json",
   "mixins": [],
-  "client": [],
+  "client": [
+    "client.LivingEntityRendererMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

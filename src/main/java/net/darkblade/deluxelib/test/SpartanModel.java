@@ -27,6 +27,7 @@ public class SpartanModel extends HierarchicalModel<SpartanEntity> {
 					.build();
 
 	private final ModelPart root;
+	private final ModelPart base;
 	private final ModelPart spartan;
 	private final ModelPart waist;
 	public final ModelPart head;
@@ -44,8 +45,12 @@ public class SpartanModel extends HierarchicalModel<SpartanEntity> {
 	private final ModelPart left_leg;
 
 	public SpartanModel(ModelPart root) {
-		this.root = root.getChild("root");
-		this.spartan = this.root.getChild("spartan");
+		// root() must return the LAYER root (not the "base" bone): getAnyDescendantWithName finds a
+		// bone by searching root()'s subtree for its parent, so if root() were "base" itself the
+		// death animation's "base" channels would silently never resolve. Athenian already does this.
+		this.root = root;
+		this.base = root.getChild("base");
+		this.spartan = this.base.getChild("spartan");
 		this.waist = this.spartan.getChild("waist");
 		this.head = this.waist.getChild("head");
 		this.helmet = this.head.getChild("helmet");
@@ -66,7 +71,8 @@ public class SpartanModel extends HierarchicalModel<SpartanEntity> {
 		MeshDefinition meshdefinition = new MeshDefinition();
 		PartDefinition partdefinition = meshdefinition.getRoot();
 
-		PartDefinition root = partdefinition.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offset(0.0F, 12.0F, 0.0F));
+		// Named "base", NOT "root" — see the constructor note and AthenianModel.createBodyLayer.
+		PartDefinition root = partdefinition.addOrReplaceChild("base", CubeListBuilder.create(), PartPose.offset(0.0F, 12.0F, 0.0F));
 
 		PartDefinition spartan = root.addOrReplaceChild("spartan", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
