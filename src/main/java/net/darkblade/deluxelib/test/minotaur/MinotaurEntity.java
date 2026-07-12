@@ -296,10 +296,10 @@ public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState>
         // --- Play conditions: los loops de locomoción siguen el estado del FSM ---
         walk.setPlayCondition(anim ->
                 serverState() == MinotaurState.IDLE
-                        && this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
+                        && this.isMoving());
         run.setPlayCondition(anim ->
                 serverState() == MinotaurState.CHASE
-                        && this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
+                        && this.isMoving());
         combatIdle.setPlayCondition(anim -> serverState() == MinotaurState.COMBAT_IDLE);
         chargeLoop.setPlayCondition(anim -> serverState() == MinotaurState.CHARGE_RUN);
 

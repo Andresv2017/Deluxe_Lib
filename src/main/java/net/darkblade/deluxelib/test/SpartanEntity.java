@@ -129,24 +129,24 @@ public class SpartanEntity extends GuardingMeleeEntity {
 
         walk.setPlayCondition(anim ->
                 !this.isAggressive() &&
-                        (this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7 || !this.getNavigation().isDone())
+                        (this.isMoving() || !this.getNavigation().isDone())
         );
         run.setPlayCondition(anim ->
                 this.isAggressive() && (this.guardGoal == null || !this.guardGoal.isGuarding())
-                        && this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7
+                        && this.isMoving()
         );
         guard.setPlayCondition(anim ->
                 this.guardGoal != null && this.guardGoal.isGuarding()
-                        && (this.guardGoal.isRaisingGuard() || this.getDeltaMovement().horizontalDistanceSqr() <= 2.5E-7)
+                        && (this.guardGoal.isRaisingGuard() || !this.isMoving())
         );
         guardLeft.setPlayCondition(anim ->
                 this.guardGoal != null && this.guardGoal.isGuarding() && !this.guardGoal.isRaisingGuard()
-                        && this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7
+                        && this.isMoving()
                         && this.guardGoal.getStrafeDirection() > 0
         );
         guardRight.setPlayCondition(anim ->
                 this.guardGoal != null && this.guardGoal.isGuarding() && !this.guardGoal.isRaisingGuard()
-                        && this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7
+                        && this.isMoving()
                         && this.guardGoal.getStrafeDirection() < 0
         );
 

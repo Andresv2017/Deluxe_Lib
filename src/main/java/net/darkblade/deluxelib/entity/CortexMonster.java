@@ -39,11 +39,15 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
 
     private static final EntityDataAccessor<Integer> CURRENT_STATE =
             SynchedEntityData.defineId(CortexMonster.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_IS_MOVING =
+            SynchedEntityData.defineId(CortexMonster.class, EntityDataSerializers.BOOLEAN);
 
     @Nullable
     private Cortex<E, S> cortex;
 
     private S[] stateValues;
+
+    private final MovementHysteresis movementHysteresis = new MovementHysteresis();
 
     protected CortexMonster(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -87,15 +91,31 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
     protected void defineSynchedData() {
         super.defineSynchedData();
         this.getEntityData().define(CURRENT_STATE, defaultState().id());
+        this.getEntityData().define(DATA_IS_MOVING, false);
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide && this.cortex != null) {
-            this.getEntityData().set(CURRENT_STATE, this.cortex.currentStateId());
+        if (!level().isClientSide) {
+            if (this.cortex != null) {
+                this.getEntityData().set(CURRENT_STATE, this.cortex.currentStateId());
+            }
+            boolean moving = this.movementHysteresis.tick(
+                    this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
+            if (moving != this.getEntityData().get(DATA_IS_MOVING)) {
+                this.getEntityData().set(DATA_IS_MOVING, moving);
+            }
         }
     }
+
+    /**
+     * True while moving on the ground, with hysteresis (see {@link MovementHysteresis}).
+     * Use in idle/walk/run play conditions instead of checking deltaMovement directly — deltaMovement
+     * isn't reliably synced to the client for mobs, so a raw check evaluates differently on each
+     * side and flickers between idle/walk every few ticks.
+     */
+    public boolean isMoving() { return this.getEntityData().get(DATA_IS_MOVING); }
 
     /**
      * Current server-side state (source of truth for play conditions and behaviors)

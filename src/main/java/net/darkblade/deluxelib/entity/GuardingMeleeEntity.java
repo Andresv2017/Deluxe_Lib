@@ -3,6 +3,9 @@ package net.darkblade.deluxelib.entity;
 import net.darkblade.deluxelib.DeluxeLib;
 import net.darkblade.deluxelib.anim.IAnimateable;
 import net.darkblade.deluxelib.entity.ai.goal.GuardedMeleeAttackGoal;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -26,12 +29,44 @@ import org.jetbrains.annotations.Nullable;
  * too much per mob to usefully share.
  */
 public abstract class GuardingMeleeEntity extends Monster implements IAnimateable {
+
+    private static final EntityDataAccessor<Boolean> DATA_IS_MOVING =
+            SynchedEntityData.defineId(GuardingMeleeEntity.class, EntityDataSerializers.BOOLEAN);
+
     /** Subclasses assign their configured {@link GuardedMeleeAttackGoal} here in registerGoals(). */
     protected GuardedMeleeAttackGoal guardGoal;
+
+    private final MovementHysteresis movementHysteresis = new MovementHysteresis();
 
     protected GuardingMeleeEntity(@NotNull EntityType<? extends Monster> type, @NotNull Level level) {
         super(type, level);
     }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(DATA_IS_MOVING, false);
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+        if (!this.level().isClientSide) {
+            boolean moving = this.movementHysteresis.tick(
+                    this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
+            if (moving != this.entityData.get(DATA_IS_MOVING)) {
+                this.entityData.set(DATA_IS_MOVING, moving);
+            }
+        }
+    }
+
+    /**
+     * True while walking on the ground, with hysteresis (see {@link MovementHysteresis}).
+     * Use in idle/walk/run play conditions instead of checking deltaMovement directly — deltaMovement
+     * isn't reliably synced to the client for mobs, so a raw check evaluates differently on each
+     * side and flickers between idle/walk every few ticks.
+     */
+    public boolean isMoving() { return this.entityData.get(DATA_IS_MOVING); }
 
     /** Half-width of the shield's blocking arc, in degrees either side of facing. Override to
      *  give a mob a narrower or wider shield coverage. */
