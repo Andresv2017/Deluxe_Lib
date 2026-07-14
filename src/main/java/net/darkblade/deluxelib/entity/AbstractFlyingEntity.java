@@ -10,12 +10,13 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.control.FlyingMoveControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -66,7 +67,7 @@ import java.util.EnumSet;
  * flight rigidly level. Apply them in the renderer via
  * {@code net.darkblade.deluxelib.client.render.FlyingMobRenderer} (or your own setupRotations).
  */
-public abstract class AbstractFlyingEntity extends Monster {
+public abstract class AbstractFlyingEntity extends PathfinderMob implements Enemy {
 
     /** Used by the lifecycle idempotency guards to surface duplicate begin/complete calls. */
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -160,6 +161,13 @@ public abstract class AbstractFlyingEntity extends Monster {
     protected AbstractFlyingEntity(EntityType<? extends AbstractFlyingEntity> type, Level level) {
         super(type, level);
         // Navigation is built in createNavigation(); moveControl stays default until first flight.
+    }
+
+    /** Not a vanilla Monster subclass: without this, Mob#shouldDropExperience defaults to false
+     *  and these mobs would drop no XP. Override to change per-mob. */
+    @Override
+    public boolean shouldDropExperience() {
+        return true;
     }
 
     /** Corpse lingers until the death variant registered via {@code MobAnimator#registerDeath}

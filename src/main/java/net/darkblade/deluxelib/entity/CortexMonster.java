@@ -12,8 +12,9 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -35,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  * @param <E> the concrete entity type (self-referential)
  * @param <S> state enum type
  */
-public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enum<S> & StateEnum> extends Monster {
+public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enum<S> & StateEnum> extends PathfinderMob implements Enemy {
 
     private static final EntityDataAccessor<Integer> CURRENT_STATE =
             SynchedEntityData.defineId(CortexMonster.class, EntityDataSerializers.INT);
@@ -49,8 +50,15 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
 
     private final MovementHysteresis movementHysteresis = new MovementHysteresis();
 
-    protected CortexMonster(EntityType<? extends Monster> type, Level level) {
+    protected CortexMonster(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
+    }
+
+    /** Not a vanilla Monster subclass: without this, Mob#shouldDropExperience defaults to false
+     *  and these mobs would drop no XP. Override to change per-mob. */
+    @Override
+    public boolean shouldDropExperience() {
+        return true;
     }
 
     /**

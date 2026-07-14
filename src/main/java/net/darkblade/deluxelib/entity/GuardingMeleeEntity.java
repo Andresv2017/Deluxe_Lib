@@ -11,7 +11,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
@@ -28,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  * goal instance (reach, damage, guard distance, attack animations) and animations — those vary
  * too much per mob to usefully share.
  */
-public abstract class GuardingMeleeEntity extends Monster implements IAnimateable {
+public abstract class GuardingMeleeEntity extends PathfinderMob implements IAnimateable, Enemy {
 
     private static final EntityDataAccessor<Boolean> DATA_IS_MOVING =
             SynchedEntityData.defineId(GuardingMeleeEntity.class, EntityDataSerializers.BOOLEAN);
@@ -38,8 +39,15 @@ public abstract class GuardingMeleeEntity extends Monster implements IAnimateabl
 
     private final MovementHysteresis movementHysteresis = new MovementHysteresis();
 
-    protected GuardingMeleeEntity(@NotNull EntityType<? extends Monster> type, @NotNull Level level) {
+    protected GuardingMeleeEntity(@NotNull EntityType<? extends GuardingMeleeEntity> type, @NotNull Level level) {
         super(type, level);
+    }
+
+    /** Not a vanilla Monster subclass: without this, Mob#shouldDropExperience defaults to false
+     *  and these mobs would drop no XP. Override to change per-mob. */
+    @Override
+    public boolean shouldDropExperience() {
+        return true;
     }
 
     @Override

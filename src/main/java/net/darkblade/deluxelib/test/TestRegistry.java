@@ -1,9 +1,11 @@
 package net.darkblade.deluxelib.test;
 
 import net.darkblade.deluxelib.DeluxeLib;
+import net.darkblade.deluxelib.spawn.DeluxeBiomeSpawns;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
@@ -41,6 +43,17 @@ public final class TestRegistry {
 
     public static void register(IEventBus bus) {
         ENTITY_TYPES.register(bus);
+    }
+
+    /**
+     * Worked example of {@link DeluxeBiomeSpawns}. Must run during mod construction, same as
+     * {@link #register}.
+     */
+    public static void registerGameplay() {
+        DeluxeBiomeSpawns.builder(() -> ATHENIAN.get(), MobCategory.MONSTER)
+            .spawnRate(20, 1, 2)
+            .biomes(Biomes.PLAINS)
+            .submit();
     }
 
     @Mod.EventBusSubscriber(modid = DeluxeLib.ID, bus = Mod.EventBusSubscriber.Bus.MOD)
