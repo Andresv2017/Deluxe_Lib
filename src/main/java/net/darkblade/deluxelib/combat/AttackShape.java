@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
  * and an exact {@link #contains} narrow-phase test. All tests add half the target's width so wide
  * targets are hit by their real size, not their centre point.
  */
-public sealed interface AttackShape permits AttackShape.Sector, AttackShape.Capsule, AttackShape.Sphere {
+public sealed interface AttackShape permits AttackShape.Sector, AttackShape.Capsule, AttackShape.Sphere, AttackShape.Box {
 
     /** Max reach of the shape — sizes the broad-phase AABB. */
     float broadRadius();
@@ -26,6 +26,8 @@ public sealed interface AttackShape permits AttackShape.Sector, AttackShape.Caps
     static @NotNull AttackShape capsule(float length, float radius) { return new Capsule(length, radius); }
 
     static @NotNull AttackShape sphere(float radius) { return new Sphere(radius); }
+
+    static @NotNull AttackShape box(float length, float halfWidth) { return new Box(length, halfWidth); }
 
     /** Wedge (radius + horizontal arc). For horizontal slashes — a hachazo hits equally wide near
      * and far, which a real cone doesn't. */
@@ -75,6 +77,28 @@ public sealed interface AttackShape permits AttackShape.Sector, AttackShape.Caps
             Vec3 center = target.position().add(0.0, target.getBbHeight() / 2.0, 0.0);
             double eff = this.radius + target.getBbWidth() / 2.0;
             return center.distanceToSqr(origin) <= eff * eff;
+        }
+    }
+
+    /** Rectangular box (origin → origin + facing·length, {@code halfWidth} either side) — a flat
+     * front-facing hitbox instead of a cone. Unlike {@link Sector}, side/behind targets are never
+     * caught no matter how close, which is the point: a wide {@code arcDegrees} sector lets a
+     * target standing beside or slightly behind the attacker still get hit (souls-like "sweep"
+     * feel), whereas this only ever catches what's actually in front. */
+    record Box(float length, float halfWidth) implements AttackShape {
+        @Override
+        public float broadRadius() { return (float) Math.sqrt(this.length * this.length + this.halfWidth * this.halfWidth); }
+
+        @Override
+        public boolean contains(@NotNull Vec3 origin, @NotNull Vec3 facing, @NotNull LivingEntity target) {
+            Vec3 f = new Vec3(facing.x, 0.0, facing.z).normalize();
+            Vec3 right = new Vec3(-f.z, 0.0, f.x);
+            Vec3 to = target.position().subtract(origin);
+            double forward = to.x * f.x + to.z * f.z;
+            double side = to.x * right.x + to.z * right.z;
+            double halfExtra = target.getBbWidth() / 2.0;
+            return forward >= -halfExtra && forward <= this.length + halfExtra
+                    && Math.abs(side) <= this.halfWidth + halfExtra;
         }
     }
 }

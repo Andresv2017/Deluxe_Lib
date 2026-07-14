@@ -77,7 +77,27 @@ public final class AttackHitbox {
             line(level, p, origin, end);
             ring(level, p, origin, c.radius());
             ring(level, p, end, c.radius());
+        } else if (shape instanceof AttackShape.Box b) {
+            boxOutline(level, p, origin, facing, b.length(), b.halfWidth());
         }
+    }
+
+    /** Draws the closed rectangle: near edge, two side edges, far edge — the box's actual
+     * boundary, same idea as {@link #sectorOutline}. */
+    private static void boxOutline(@NotNull ServerLevel level, @NotNull ParticleOptions p, @NotNull Vec3 origin,
+                                   @NotNull Vec3 facing, float length, float halfWidth) {
+        Vec3 f = new Vec3(facing.x, 0.0, facing.z).normalize();
+        Vec3 right = new Vec3(-f.z, 0.0, f.x);
+
+        Vec3 nearLeft = origin.add(right.scale(-halfWidth));
+        Vec3 nearRight = origin.add(right.scale(halfWidth));
+        Vec3 farLeft = nearLeft.add(f.scale(length));
+        Vec3 farRight = nearRight.add(f.scale(length));
+
+        line(level, p, nearLeft, nearRight);
+        line(level, p, nearRight, farRight);
+        line(level, p, farRight, farLeft);
+        line(level, p, farLeft, nearLeft);
     }
 
     private static void ring(@NotNull ServerLevel level, @NotNull ParticleOptions p, @NotNull Vec3 center, float radius) {

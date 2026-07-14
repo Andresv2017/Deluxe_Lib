@@ -3,8 +3,10 @@ package net.darkblade.deluxelib.entity.ai.cortex.behavior.impl;
 import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
 import net.darkblade.deluxelib.entity.ai.cortex.behavior.Behavior;
 import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.pathfinder.Path;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -63,7 +65,13 @@ public class ChaseTargetBehavior<E extends Mob, S extends Enum<S> & StateEnum> i
 
         entity.getLookControl().setLookAt(target);
 
-        if (context.ticksInState() % repathInterval == 0) {
+        // Staleness-gated repath: recompute only when the current path no longer leads to the
+        // target (finished, missing, or the target strayed from its endpoint). A blind
+        // fixed-interval repath regenerates the path from the mob's current block every time,
+        // and the fresh first node's bearing jitters with block rounding — with a steering
+        // controller that was a periodic course-correction kick; the carrot steer point (see
+        // DirectionalMoveControl) absorbs most of it, but not recomputing at all is still better.
+        if (context.ticksInState() % repathInterval == 0 && isPathStale(entity, target)) {
             entity.getNavigation().moveTo(target, speed);
         }
 
@@ -80,6 +88,20 @@ public class ChaseTargetBehavior<E extends Mob, S extends Enum<S> & StateEnum> i
         }
 
         return null;
+    }
+
+    /** True when the current path no longer represents a route to the target: navigation idle,
+     *  no path at all, or the target has moved more than ~1.5 blocks from the path's goal. */
+    private boolean isPathStale(E entity, LivingEntity target) {
+        if (entity.getNavigation().isDone()) {
+            return true;
+        }
+        Path path = entity.getNavigation().getPath();
+        if (path == null) {
+            return true;
+        }
+        BlockPos end = path.getTarget();
+        return target.distanceToSqr(end.getX() + 0.5, end.getY(), end.getZ() + 0.5) > 1.5 * 1.5;
     }
 
     @Override

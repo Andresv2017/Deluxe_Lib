@@ -11,6 +11,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
 import java.util.WeakHashMap;
 import java.util.function.Function;
 
@@ -20,18 +21,35 @@ public final class LookAtAdditive<T extends LivingEntity, M extends Hierarchical
 
     private static final float FADE_RATE = 6.0f;
 
+    /** One bone in a look-at chain: it receives {@code share} of the total look yaw/pitch.
+     *  Spine distribution — splitting the look angle down head → neck → chest instead of dumping
+     *  it all on one bone — is what turns a robotic swivel into an organic S-curve, and it makes
+     *  "head turns first, body follows" emerge by itself: while the body still points the old
+     *  way the head-to-body angle is huge, so the whole chain is bent toward the target; as the
+     *  body swings around the angle shrinks and the chain straightens out link by link. */
+    public record Link<M>(Function<M, ModelPart> part, float share) {}
+
+    public static <M> @NotNull Link<M> link(@NotNull Function<M, ModelPart> part, float share) {
+        return new Link<>(part, share);
+    }
+
     private static final class State {
         float weight   = 1.0f;
         long lastNanos = -1L;
     }
 
     private final WeakHashMap<T, State> entityStates = new WeakHashMap<>();
-    private final Function<M, ModelPart> headSelector;
+    private final List<Link<M>> links;
     private final float maxYaw;
     private final float maxPitch;
 
     public LookAtAdditive(@NotNull Function<M, ModelPart> headSelector, float maxYaw, float maxPitch) {
-        this.headSelector = headSelector;
+        this(List.of(new Link<>(headSelector, 1.0f)), maxYaw, maxPitch);
+    }
+
+    /** @param maxYaw/@param maxPitch total budget across the whole chain (links share it). */
+    public LookAtAdditive(@NotNull List<Link<M>> links, float maxYaw, float maxPitch) {
+        this.links    = List.copyOf(links);
         this.maxYaw   = maxYaw;
         this.maxPitch = maxPitch;
     }
@@ -48,12 +66,14 @@ public final class LookAtAdditive<T extends LivingEntity, M extends Hierarchical
 
         if (state.weight <= 0.001f) return;
 
-        ModelPart head   = this.headSelector.apply(model);
         float yawDelta   = Mth.clamp(ctx.headYaw(),   -this.maxYaw,   this.maxYaw);
         float pitchDelta = Mth.clamp(ctx.headPitch(), -this.maxPitch, this.maxPitch);
 
-        head.yRot += (float) Math.toRadians(yawDelta)   * state.weight;
-        head.xRot += (float) Math.toRadians(pitchDelta) * state.weight;
+        for (Link<M> link : this.links) {
+            ModelPart part = link.part().apply(model);
+            part.yRot += (float) Math.toRadians(yawDelta   * link.share()) * state.weight;
+            part.xRot += (float) Math.toRadians(pitchDelta * link.share()) * state.weight;
+        }
     }
 
     private static float deltaSeconds(@NotNull State state) {

@@ -26,16 +26,34 @@ public class SmoothBodyRotationControl<E extends Mob> extends BodyRotationContro
     @Override
     public void clientTick() {
         if (isMoving()) {
-            entity.yBodyRot = approach(entity.yBodyRot, entity.getYRot(), bodyLagMoving, bodyMax);
+            entity.yBodyRot = follow(entity.yBodyRot, entity.getYRot(),
+                    Mth.wrapDegrees(entity.getYRot() - entity.yRotO), bodyLagMoving);
             entity.yHeadRot = Mth.rotateIfNecessary(entity.yHeadRot, entity.yBodyRot, entity.getMaxHeadYRot());
         } else {
-            entity.yBodyRot = approach(entity.yBodyRot, entity.yHeadRot, bodyLagStill, bodyMax);
+            entity.yBodyRot = follow(entity.yBodyRot, entity.yHeadRot,
+                    Mth.wrapDegrees(entity.yHeadRot - entity.yHeadRotO), bodyLagStill);
         }
     }
 
-    private float approach(float current, float target, float factor, float maxDelta) {
-        float diff = Mth.clamp(Mth.degreesDifference(current, target), -maxDelta, maxDelta);
-        return current + diff * factor;
+    /** Damped follow with two guards a plain shortest-path lerp lacks:
+     *
+     *  <p><b>Direction continuity.</b> When the target angle sweeps fast (combat steering outruns
+     *  the damped follow), the gap can pass 120–180°, where "shortest path" is nearly arbitrary
+     *  and frequently OPPOSITE to the way the target is actually rotating — the body then spins
+     *  the wrong way round through a fast 180. Past 120° of gap, follow the target's own
+     *  direction of rotation instead of the nominal short side.
+     *
+     *  <p><b>Catch-up cap.</b> The per-tick step cap must exceed the target's own angular speed,
+     *  or during a sustained fast turn the gap only ever grows. Raising the cap (instead of
+     *  hard-clamping the gap) keeps every frame rate-limited — no snap, ever. */
+    private float follow(float current, float target, float targetVel, float factor) {
+        float diff = Mth.degreesDifference(current, target);
+        if (Math.abs(diff) > 120.0F && Math.abs(targetVel) > 0.25F
+                && Math.signum(diff) != Math.signum(targetVel)) {
+            diff -= Math.copySign(360.0F, diff);
+        }
+        float maxStep = Math.max(bodyMax, Math.abs(targetVel) + 5.0F);
+        return current + Mth.clamp(diff * factor, -maxStep, maxStep);
     }
 
     private boolean isMoving() {

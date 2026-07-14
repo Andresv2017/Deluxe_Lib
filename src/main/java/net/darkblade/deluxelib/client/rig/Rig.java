@@ -3,6 +3,7 @@ package net.darkblade.deluxelib.client.rig;
 import net.darkblade.deluxelib.client.model.ModelUtils;
 import net.darkblade.deluxelib.client.rig.component.KeyframeBlend;
 import net.darkblade.deluxelib.client.rig.component.LookAtAdditive;
+import net.darkblade.deluxelib.client.rig.component.TurnLeanAdditive;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.LivingEntity;
@@ -58,6 +59,19 @@ public final class Rig<T extends LivingEntity, M extends HierarchicalModel<T>> {
         public @NotNull Builder<T, M> lookAt(@NotNull Function<M, ModelPart> headSelector,
                                               float maxYaw, float maxPitch) {
             return this.add(new LookAtAdditive<>(headSelector, maxYaw, maxPitch));
+        }
+
+        /** Spine-distributed look-at: the look yaw/pitch budget is split across a chain of bones
+         *  (head, neck, chest…) by per-link share — see {@link LookAtAdditive.Link}. */
+        @SafeVarargs
+        public final @NotNull Builder<T, M> lookAtChain(float maxYaw, float maxPitch,
+                                                        @NotNull LookAtAdditive.Link<M>... links) {
+            return this.add(new LookAtAdditive<>(List.of(links), maxYaw, maxPitch));
+        }
+
+        /** Turn feedback (bank/sway from body yaw velocity) — see {@link TurnLeanAdditive}. */
+        public @NotNull Builder<T, M> turnLean(@NotNull TurnLeanAdditive<T, M> lean) {
+            return this.add(lean);
         }
 
         public @NotNull Rig<T, M> build() {
