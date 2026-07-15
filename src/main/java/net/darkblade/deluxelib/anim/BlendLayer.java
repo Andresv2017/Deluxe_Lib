@@ -13,9 +13,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public final class BlendLayer {
     int id;
-    Map<String, IAnimation> anims = new LinkedHashMap<>();
+    Map<String, Animation> anims = new LinkedHashMap<>();
 
-    public @NotNull IAnimation getCurrent() {
-        return this.anims.values().stream().filter(IAnimation::isPlaying).min(Comparator.comparingInt(IAnimation::getPriority)).orElse(MobAnimator.EMPTY);
+    public @NotNull Animation current() {
+        return this.anims.values().stream().filter(Animation::isPlaying).min(Comparator.comparingInt(Animation::getPriority)).orElse(MobAnimator.EMPTY);
     }
 }

@@ -6,7 +6,7 @@ import net.minecraft.client.animation.KeyframeAnimations;
 import net.minecraft.client.model.HierarchicalModel;
 import net.darkblade.deluxelib.DeluxeLib;
 import net.darkblade.deluxelib.anim.BaseAnimation;
-import net.darkblade.deluxelib.anim.IAnimation;
+import net.darkblade.deluxelib.anim.Animation;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -35,22 +35,22 @@ public final class AnimBlend {
     }
 
     public void applyBlended(@NotNull HierarchicalModel<?> model, @NotNull MobAnimator<?> animator, float ageTicks, long duration, int layer) {
-        IAnimation current = animator.getCurrent(layer);
+        Animation current = animator.getCurrent(layer);
         String curName = (current != MobAnimator.EMPTY && animator.isPlaying(current.getName())) ? current.getName() : null;
         BlendState state = getState(animator.getEntity().getId(), layer);
         state.update(curName, duration, ageTicks, animator);
         if (curName != null) {
             try {
-                IAnimation cur = animator.getByName(curName);
+                Animation cur = animator.getByName(curName);
                 float speed = cur instanceof BaseAnimation base ? base.getPlaybackSpeed() : 1.0F;
-                cur.getData().updateTime(ageTicks, speed);
+                cur.source().updateTime(ageTicks, speed);
             } catch (Exception ignored) {
                 // animation no longer registered — nothing to advance this frame
             }
         }
-        List<AnimInstance> instances = state.collect(animator);
+        List<AnimSample> instances = state.collect(animator);
         if (!instances.isEmpty()) {
-            BlendAnimInterpolator.apply(model, instances);
+            KeyframeBlender.blend(model, instances);
         }
     }
 
@@ -114,8 +114,7 @@ public final class AnimBlend {
             WALK_STATES.remove(event.getEntity().getId());
         }
 
-        /** Entity ids restart when joining another world/server, so per-id state must not survive
-         *  a session — a recycled id would hand a fresh entity a stale blend pose. */
+
         @SubscribeEvent
         public void onClientLogout(ClientPlayerNetworkEvent.@NotNull LoggingOut event) {
             ENTITY_STATES.clear();

@@ -3,8 +3,8 @@ package net.darkblade.deluxelib.anim;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.NotNull;
 
-public interface IAnimateable<T extends LivingEntity> {
-    @NotNull MobAnimator<T> getAnimator();
+public interface Animatable<T extends LivingEntity> {
+    @NotNull MobAnimator<T> animator();
 
-    void initAnimations();
+    void registerAnimations();
 }

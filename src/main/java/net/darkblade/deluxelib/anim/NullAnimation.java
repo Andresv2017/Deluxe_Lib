@@ -2,11 +2,11 @@ package net.darkblade.deluxelib.anim;
 
 import org.jetbrains.annotations.NotNull;
 
-public final class EmptyAnimation extends BaseAnimation {
-    public static final EmptyAnimation INSTANCE = new EmptyAnimation();
+public final class NullAnimation extends BaseAnimation {
+    public static final NullAnimation INSTANCE = new NullAnimation();
 
-    public EmptyAnimation() {
-        super("", MobAnimator.EMPTY_DATA, Loop.ONCE, -1, -1, 0.0F);
+    public NullAnimation() {
+        super("", MobAnimator.EMPTY_SOURCE, Loop.PLAY_ONCE, -1, -1, 0.0F);
     }
 
     @Override
@@ -26,12 +26,12 @@ public final class EmptyAnimation extends BaseAnimation {
 
     @Override
     public @NotNull Loop getLoop() {
-        return Loop.ONCE;
+        return Loop.PLAY_ONCE;
     }
 
     @Override
-    public @NotNull AnimData getData() {
-        return MobAnimator.EMPTY_DATA;
+    public @NotNull AnimSource source() {
+        return MobAnimator.EMPTY_SOURCE;
     }
 
     @Override
@@ -63,6 +63,6 @@ public final class EmptyAnimation extends BaseAnimation {
 
     @Override
     public @NotNull String toString() {
-        return "Empty Animation";
+        return "Null Animation";
     }
 }

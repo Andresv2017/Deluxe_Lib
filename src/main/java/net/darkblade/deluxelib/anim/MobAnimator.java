@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.function.BiConsumer;
 
 @Slf4j
@@ -35,7 +36,7 @@ import java.util.function.BiConsumer;
 @RequiredArgsConstructor
 public class MobAnimator<T extends LivingEntity> {
     public static final boolean DEBUG = false;
-    public static final AnimData EMPTY_DATA = new AnimData(() -> null) {
+    public static final AnimSource EMPTY_SOURCE = new AnimSource(() -> null) {
         @Contract(pure = true)
         @Override
         public void start(int tickCount) {
@@ -46,7 +47,7 @@ public class MobAnimator<T extends LivingEntity> {
         public void stop() {
         }
     };
-    public static final BaseAnimation EMPTY = EmptyAnimation.INSTANCE;
+    public static final BaseAnimation EMPTY = NullAnimation.INSTANCE;
     T entity;
     Map<Integer, BlendLayer> layers = new LinkedHashMap<>();
     Map<String, Object> walkRegistry = new LinkedHashMap<>();
@@ -73,8 +74,8 @@ public class MobAnimator<T extends LivingEntity> {
     @Nullable String currentDeathAnimation = null;
 
     @Contract("_ -> this")
-    public @NotNull MobAnimator<T> register(IAnimation @NotNull ... anims) {
-        for (IAnimation anim : anims) {
+    public @NotNull MobAnimator<T> register(Animation @NotNull ... anims) {
+        for (Animation anim : anims) {
             int layerId = anim.getLayer();
             BlendLayer layer = this.layers.computeIfAbsent(layerId, BlendLayer::new);
             layer.anims.put(anim.getName(), anim);
@@ -105,9 +106,9 @@ public class MobAnimator<T extends LivingEntity> {
      * and consider {@code blockAdditive()} so additive layers (look-at) don't animate the corpse.
      */
     @Contract("_ -> this")
-    public @NotNull MobAnimator<T> registerDeath(IAnimation @NotNull ... anims) {
+    public @NotNull MobAnimator<T> registerDeath(Animation @NotNull ... anims) {
         this.register(anims);
-        for (IAnimation anim : anims) {
+        for (Animation anim : anims) {
             this.deathAnimations.add(anim.getName());
             if (anim instanceof BaseAnimation base) {
                 base.setCanInterrupt(false);
@@ -117,28 +118,28 @@ public class MobAnimator<T extends LivingEntity> {
     }
 
     @Contract("_, _ -> this")
-    public @NotNull MobAnimator<T> registerWalk(String name, @NotNull AnimData data) {
-        this.walkRegistry.put(name, data.getDefinition());
+    public @NotNull MobAnimator<T> registerWalk(String name, @NotNull AnimSource data) {
+        this.walkRegistry.put(name, data.definition());
         return this;
     }
 
-    public @NotNull IAnimation getByName(String name) {
+    public @NotNull Animation getByName(String name) {
         for (BlendLayer layer : this.layers.values()) {
-            IAnimation anim = layer.anims.get(name);
+            Animation anim = layer.anims.get(name);
             if (anim != null) {
                 return anim;
             }
         }
-        throw new AnimationNotFoundException(name);
+        throw new NoSuchElementException("Animation not found: " + name);
     }
 
-    public @NotNull IAnimation get(@NotNull IAnimation animation) {
+    public @NotNull Animation get(@NotNull Animation animation) {
         return this.getByName(animation.getName());
     }
 
-    public @NotNull IAnimation getCurrent(int layer) {
+    public @NotNull Animation getCurrent(int layer) {
         BlendLayer l = this.layers.get(layer);
-        return l != null ? l.getCurrent() : EMPTY;
+        return l != null ? l.current() : EMPTY;
     }
 
     public @Nullable Object getWalkDefinition(String name) {
@@ -150,16 +151,16 @@ public class MobAnimator<T extends LivingEntity> {
         profiler.push("mobAnimator");
         for (BlendLayer layer : this.layers.values()) {
             profiler.push("layer" + layer.id);
-            for (IAnimation anim : layer.anims.values()) {
+            for (Animation anim : layer.anims.values()) {
                 if (anim.isPlaying()) {
                     profiler.push(anim.getName());
                     anim.tick(tickCount);
                     profiler.pop();
                 }
             }
-            for (IAnimation anim : layer.anims.values()) {
-                if (!anim.isPlaying() && anim instanceof BaseAnimation base && base.getLoop() == Loop.CYCLE && anim.canPlay()) {
-                    IAnimation current = layer.getCurrent();
+            for (Animation anim : layer.anims.values()) {
+                if (!anim.isPlaying() && anim instanceof BaseAnimation base && base.getLoop().repeats() && anim.canPlay()) {
+                    Animation current = layer.current();
                     // <= so an equal-priority CYCLE waits for whatever is playing (e.g. a ONCE
                     // attack at the same priority) instead of piling up on top of it.
                     if (current != EMPTY && current.getPriority() <= base.getPriority()) {
@@ -243,7 +244,7 @@ public class MobAnimator<T extends LivingEntity> {
      */
     public boolean isInvulnerable() {
         for (BlendLayer layer : this.layers.values()) {
-            for (IAnimation anim : layer.anims.values()) {
+            for (Animation anim : layer.anims.values()) {
                 if (anim instanceof BaseAnimation base && base.isInvulnerableActive()) {
                     return true;
                 }
@@ -252,13 +253,13 @@ public class MobAnimator<T extends LivingEntity> {
         return this.entity.tickCount < this.invulnerableUntilTick;
     }
 
-    public boolean play(@NotNull IAnimation animation) {
-        IAnimation anim = this.getByName(animation.getName());
+    public boolean play(@NotNull Animation animation) {
+        Animation anim = this.getByName(animation.getName());
         int layerId = anim.getLayer();
         BlendLayer layer = this.layers.get(layerId);
         if (layer != null && anim != EMPTY) {
             if (anim.canPlay() && !anim.isPlaying()) {
-                for (IAnimation a : layer.anims.values()) {
+                for (Animation a : layer.anims.values()) {
                     if (a.isPlaying() && a.getPriority() <= anim.getPriority()) {
                         a.stop();
                     }
@@ -270,8 +271,8 @@ public class MobAnimator<T extends LivingEntity> {
         return false;
     }
 
-    public boolean stop(@NotNull IAnimation animation) {
-        IAnimation anim = this.getByName(animation.getName());
+    public boolean stop(@NotNull Animation animation) {
+        Animation anim = this.getByName(animation.getName());
         if (anim != EMPTY && anim.isPlaying()) {
             anim.stop();
             return true;
@@ -286,7 +287,7 @@ public class MobAnimator<T extends LivingEntity> {
     }
 
     public int getAnimationTick(@NotNull String name) {
-        IAnimation anim = this.getByName(name);
+        Animation anim = this.getByName(name);
         if (anim instanceof BaseAnimation base) {
             return base.getTick();
         }
@@ -297,30 +298,30 @@ public class MobAnimator<T extends LivingEntity> {
         return this.getByName(name).isPlaying();
     }
 
-    public boolean isCurrent(@NotNull IAnimation anim) {
-        IAnimation current = this.getCurrent(anim.getLayer());
+    public boolean isCurrent(@NotNull Animation anim) {
+        Animation current = this.getCurrent(anim.getLayer());
         return current != EMPTY && current == anim;
     }
 
     /** True when any currently-active animation has {@link BaseAnimation#blockAdditive()} set. */
     public boolean isAdditiveBlocked() {
         return this.layers.values().stream()
-                .map(BlendLayer::getCurrent)
+                .map(BlendLayer::current)
                 .anyMatch(a -> a instanceof BaseAnimation base && base.isBlocksAdditive());
     }
 
-    public boolean isAnyPlaying(@NotNull IAnimation... anims) {
+    public boolean isAnyPlaying(@NotNull Animation... anims) {
         return Arrays.stream(anims).anyMatch(anim -> this.getByName(anim.getName()).isPlaying());
     }
 
     public void resetAll() {
         for (BlendLayer layer : this.layers.values()) {
-            for (IAnimation anim : layer.anims.values()) {
+            for (Animation anim : layer.anims.values()) {
                 if (anim instanceof BaseAnimation base) {
                     base.setPlaying(false);
                     base.setTicksRemaining(0);
                     base.setTick(0);
-                    AnimData data = base.getData();
+                    AnimSource data = base.source();
                     data.reset();
                     data.stop();
                     base.stop();
@@ -336,9 +337,9 @@ public class MobAnimator<T extends LivingEntity> {
         @SuppressWarnings("CallToPrintStackTrace")
         @SubscribeEvent
         public void onEntityJoinLevel(@NotNull EntityJoinLevelEvent event) {
-            if (event.getEntity() instanceof IAnimateable<?> animable) {
+            if (event.getEntity() instanceof Animatable<?> animatable) {
                 try {
-                    animable.initAnimations();
+                    animatable.registerAnimations();
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
@@ -347,18 +348,18 @@ public class MobAnimator<T extends LivingEntity> {
 
         @SubscribeEvent
         public void onLivingTick(LivingEvent.@NotNull LivingTickEvent event) {
-            if (event.getEntity() instanceof IAnimateable<?> animable) {
-                animable.getAnimator().tick(event.getEntity().tickCount);
+            if (event.getEntity() instanceof Animatable<?> animatable) {
+                animatable.animator().tick(event.getEntity().tickCount);
             }
         }
 
-        /** Starts the death animation for any {@link IAnimateable} mob with registered death
+        /** Starts the death animation for any {@link Animatable} mob with registered death
          * variants. LOWEST priority (and not receiving cancelled events) so a death aborted by
          * another mod — totems, revives — never triggers the animation. */
         @SubscribeEvent(priority = EventPriority.LOWEST)
         public void onLivingDeath(@NotNull LivingDeathEvent event) {
-            if (!event.getEntity().level().isClientSide && event.getEntity() instanceof IAnimateable<?> animable) {
-                animable.getAnimator().startDeathAnimation();
+            if (!event.getEntity().level().isClientSide && event.getEntity() instanceof Animatable<?> animatable) {
+                animatable.animator().startDeathAnimation();
             }
         }
     }

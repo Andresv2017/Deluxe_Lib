@@ -17,7 +17,7 @@ public class ChargeHitBehavior implements Behavior<MinotaurEntity, MinotaurState
 
     @Override
     public void onEnter(MinotaurEntity entity, BehaviorContext context) {
-        entity.getAnimator().play(entity.getAnimator().getByName("charge_hit"));
+        entity.animator().play(entity.animator().getByName("charge_hit"));
 
         final Vec3 direction = context.get(MinotaurCtx.CHARGE_DIRECTION);
 

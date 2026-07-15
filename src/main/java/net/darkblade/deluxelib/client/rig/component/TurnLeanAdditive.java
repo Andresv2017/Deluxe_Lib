@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.client.rig.component;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.client.rig.AnimContext;
 import net.darkblade.deluxelib.client.rig.RigComponent;
 import net.minecraft.client.model.HierarchicalModel;
@@ -115,7 +115,7 @@ public final class TurnLeanAdditive<T extends LivingEntity, M extends Hierarchic
             remaining -= h;
         }
 
-        boolean blocked = entity instanceof IAnimateable<?> a && a.getAnimator().isAdditiveBlocked();
+        boolean blocked = entity instanceof Animatable<?> a && a.animator().isAdditiveBlocked();
         float fadeAlpha = 1.0f - (float) Math.exp(-FADE_RATE * dt);
         state.weight = Mth.lerp(fadeAlpha, state.weight, blocked ? 0.0f : 1.0f);
 

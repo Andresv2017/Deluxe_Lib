@@ -1,6 +1,10 @@
 package net.darkblade.deluxelib.anim;
 
 public enum Loop {
-    ONCE,
-    CYCLE
+    PLAY_ONCE,
+    REPEATING;
+
+    public boolean repeats() {
+        return this == REPEATING;
+    }
 }

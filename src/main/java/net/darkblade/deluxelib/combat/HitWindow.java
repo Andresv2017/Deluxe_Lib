@@ -24,7 +24,7 @@ import java.util.function.Predicate;
  * over a target standing between two tick positions.
  *
  * <p>All state ({@code hitThisSwing}, {@code lastSweepAngle}) is per-{@code HitWindow} instance,
- * and a {@code HitWindow} is built in the entity's {@code initAnimations()}, so it is per-entity —
+ * and a {@code HitWindow} is built in the entity's {@code registerAnimations()}, so it is per-entity —
  * and its frame events only ever run server-side (guaranteed by {@link BaseAnimation#tick}).
  */
 public final class HitWindow {

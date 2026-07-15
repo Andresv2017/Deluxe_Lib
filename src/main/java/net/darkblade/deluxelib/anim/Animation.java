@@ -2,7 +2,7 @@ package net.darkblade.deluxelib.anim;
 
 import org.jetbrains.annotations.NotNull;
 
-public interface IAnimation {
+public interface Animation {
     @NotNull String getName();
 
     boolean canPlay();
@@ -23,5 +23,5 @@ public interface IAnimation {
 
     @NotNull Loop getLoop();
 
-    @NotNull AnimData getData();
+    @NotNull AnimSource source();
 }

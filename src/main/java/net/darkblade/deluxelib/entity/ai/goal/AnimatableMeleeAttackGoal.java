@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.entity.ai.goal;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 
 
 public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
-    private final IAnimateable animable;
+    private final Animatable animatable;
 
     private Predicate<LivingEntity> attackCondition = t -> true;
     private BiConsumer<LivingEntity, MobAnimator<?>> onAttackAction = (t, a) -> {};
@@ -25,10 +25,10 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
 
     public AnimatableMeleeAttackGoal(@NotNull PathfinderMob mob, double speed, boolean followEvenIfNotSeen) {
         super(mob, speed, followEvenIfNotSeen);
-        if (!(mob instanceof IAnimateable a)) {
-            throw new IllegalArgumentException(mob.getClass().getName() + " must implement IAnimateable");
+        if (!(mob instanceof Animatable a)) {
+            throw new IllegalArgumentException(mob.getClass().getName() + " must implement Animatable");
         }
-        this.animable = a;
+        this.animatable = a;
     }
 
     public @NotNull AnimatableMeleeAttackGoal attackCondition(@NotNull Predicate<LivingEntity> condition) {
@@ -84,7 +84,7 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
             this.resetAttackCooldown();
             this.currentCooldownTicks = this.attackCooldownTicks;
             this.mob.swing(InteractionHand.MAIN_HAND);
-            this.onAttackAction.accept(enemy, this.animable.getAnimator());
+            this.onAttackAction.accept(enemy, this.animatable.animator());
         }
     }
 

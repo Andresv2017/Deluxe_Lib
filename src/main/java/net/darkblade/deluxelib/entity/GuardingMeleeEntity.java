@@ -1,7 +1,7 @@
 package net.darkblade.deluxelib.entity;
 
 import net.darkblade.deluxelib.DeluxeLib;
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.entity.ai.goal.GuardedMeleeAttackGoal;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  * goal instance (reach, damage, guard distance, attack animations) and animations — those vary
  * too much per mob to usefully share.
  */
-public abstract class GuardingMeleeEntity extends PathfinderMob implements IAnimateable, Enemy {
+public abstract class GuardingMeleeEntity extends PathfinderMob implements Animatable, Enemy {
 
     private static final EntityDataAccessor<Boolean> DATA_IS_MOVING =
             SynchedEntityData.defineId(GuardingMeleeEntity.class, EntityDataSerializers.BOOLEAN);
@@ -89,7 +89,7 @@ public abstract class GuardingMeleeEntity extends PathfinderMob implements IAnim
      *  land, so circling around the shield works. Mobs must tag their guard/blocking animations
      *  with {@code invulnerable()} for this to trigger. */
     public boolean isGuardingFrontal(@Nullable Entity source) {
-        if (source == null || !this.getAnimator().isInvulnerable()) {
+        if (source == null || !this.animator().isInvulnerable()) {
             return false;
         }
         double dx = source.getX() - this.getX();
@@ -116,7 +116,7 @@ public abstract class GuardingMeleeEntity extends PathfinderMob implements IAnim
      * {@code MobAnimator#registerDeath} finishes (vanilla removes at 20 ticks). */
     @Override
     protected void tickDeath() {
-        this.getAnimator().tickDeath();
+        this.animator().tickDeath();
     }
 
     @Mod.EventBusSubscriber(modid = DeluxeLib.ID)

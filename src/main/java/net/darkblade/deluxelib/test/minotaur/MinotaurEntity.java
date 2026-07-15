@@ -1,10 +1,10 @@
 package net.darkblade.deluxelib.test.minotaur;
 
-import net.darkblade.deluxelib.anim.AnimData;
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.AnimSource;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.anim.Loop;
 import net.darkblade.deluxelib.anim.MobAnimator;
-import net.darkblade.deluxelib.anim.SimpleAnimation;
+import net.darkblade.deluxelib.anim.StandardAnimation;
 import net.darkblade.deluxelib.combat.AttackShape;
 import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.CortexMonster;
@@ -43,10 +43,10 @@ import org.jetbrains.annotations.Nullable;
  * repertorio de ataques ({@link #pickAttack}), la embestida y las animaciones.</p>
  *
  * <p>Las animaciones están registradas con sus duraciones y HitWindows pero SIN
- * definiciones de keyframes todavía (ver TODO en {@link #initAnimations()}). No
+ * definiciones de keyframes todavía (ver TODO en {@link #registerAnimations()}). No
  * registrar en TestRegistry ni conectar renderer hasta tener las de Blockbench.</p>
  */
-public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState> implements IAnimateable<MinotaurEntity> {
+public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState> implements Animatable<MinotaurEntity> {
 
     private final MobAnimator<MinotaurEntity> animator;
 
@@ -204,37 +204,37 @@ public class MinotaurEntity extends CortexMonster<MinotaurEntity, MinotaurState>
     // ------------------------------------------------------------------
 
     @Override
-    public @NotNull MobAnimator<MinotaurEntity> getAnimator() {
+    public @NotNull MobAnimator<MinotaurEntity> animator() {
         return this.animator;
     }
 
     @Override
-    public void initAnimations() {
+    public void registerAnimations() {
         // TODO(Blockbench): aún no existen los keyframes. Reemplazar cada `() -> null`
         //  por su definición real (p.ej. () -> MinotaurAnimation.IDLE) cuando estén.
         //  Con suppliers null el servidor funciona completo (FSM, HitWindows, sync),
         //  pero el cliente no puede renderizarlas: no conectar el modelo/renderer aún.
 
         // --- Bloque 1: locomoción (loops, arrancan solos por play condition) ---
-        SimpleAnimation idle       = new SimpleAnimation("idle",        new AnimData(() -> null), Loop.CYCLE, 0, 3, 2.5F);
-        SimpleAnimation walk       = new SimpleAnimation("walk",        new AnimData(() -> null), Loop.CYCLE, 0, 2, 1.2F);
-        SimpleAnimation run        = new SimpleAnimation("run",         new AnimData(() -> null), Loop.CYCLE, 0, 1, 0.6F);
-        SimpleAnimation combatIdle = new SimpleAnimation("combat_idle", new AnimData(() -> null), Loop.CYCLE, 0, 1, 1.5F);
-        SimpleAnimation chargeLoop = new SimpleAnimation("charge_loop", new AnimData(() -> null), Loop.CYCLE, 0, 1, 0.5F);
+        StandardAnimation idle       = new StandardAnimation("idle",        new AnimSource(() -> null), Loop.REPEATING, 0, 3, 2.5F);
+        StandardAnimation walk       = new StandardAnimation("walk",        new AnimSource(() -> null), Loop.REPEATING, 0, 2, 1.2F);
+        StandardAnimation run        = new StandardAnimation("run",         new AnimSource(() -> null), Loop.REPEATING, 0, 1, 0.6F);
+        StandardAnimation combatIdle = new StandardAnimation("combat_idle", new AnimSource(() -> null), Loop.REPEATING, 0, 1, 1.5F);
+        StandardAnimation chargeLoop = new StandardAnimation("charge_loop", new AnimSource(() -> null), Loop.REPEATING, 0, 1, 0.5F);
 
         // --- Bloque 2: reacciones ---
-        SimpleAnimation hurt  = new SimpleAnimation("hurt",  new AnimData(() -> null), Loop.ONCE, 0, 0, 0.3F);
-        SimpleAnimation death = new SimpleAnimation("death", new AnimData(() -> null), Loop.ONCE, 0, 0, 2.0F);
+        StandardAnimation hurt  = new StandardAnimation("hurt",  new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 0.3F);
+        StandardAnimation death = new StandardAnimation("death", new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 2.0F);
 
         // --- Bloques 3 y 4: one-shots disparados por los behaviors en onEnter ---
-        SimpleAnimation spotted     = new SimpleAnimation("target_spotted",      new AnimData(() -> null), Loop.ONCE, 0, 0, 1.0F);
-        SimpleAnimation horizontal1 = new SimpleAnimation("attack_horizontal_1", new AnimData(() -> null), Loop.ONCE, 0, 0, 0.75F);
-        SimpleAnimation horizontal2 = new SimpleAnimation("attack_horizontal_2", new AnimData(() -> null), Loop.ONCE, 0, 0, 0.75F);
-        SimpleAnimation vertical    = new SimpleAnimation("attack_vertical",     new AnimData(() -> null), Loop.ONCE, 0, 0, 1.75F);
-        SimpleAnimation push        = new SimpleAnimation("attack_push",         new AnimData(() -> null), Loop.ONCE, 0, 0, 0.6F);
-        SimpleAnimation chargeStart = new SimpleAnimation("charge_start",        new AnimData(() -> null), Loop.ONCE, 0, 0, 0.75F);
-        SimpleAnimation chargeHit   = new SimpleAnimation("charge_hit",          new AnimData(() -> null), Loop.ONCE, 0, 0, 0.5F);
-        SimpleAnimation chargeStun  = new SimpleAnimation("charge_stun",         new AnimData(() -> null), Loop.ONCE, 0, 0, 2.0F);
+        StandardAnimation spotted     = new StandardAnimation("target_spotted",      new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 1.0F);
+        StandardAnimation horizontal1 = new StandardAnimation("attack_horizontal_1", new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 0.75F);
+        StandardAnimation horizontal2 = new StandardAnimation("attack_horizontal_2", new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 0.75F);
+        StandardAnimation vertical    = new StandardAnimation("attack_vertical",     new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 1.75F);
+        StandardAnimation push        = new StandardAnimation("attack_push",         new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 0.6F);
+        StandardAnimation chargeStart = new StandardAnimation("charge_start",        new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 0.75F);
+        StandardAnimation chargeHit   = new StandardAnimation("charge_hit",          new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 0.5F);
+        StandardAnimation chargeStun  = new StandardAnimation("charge_stun",         new AnimSource(() -> null), Loop.PLAY_ONCE, 0, 0, 2.0F);
 
         // Blends: locomoción responsiva; ataques comprometen rápido y asientan lento
         idle.blendInMs(150).blendOutMs(150);

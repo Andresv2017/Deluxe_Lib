@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @ToString
 @RequiredArgsConstructor
-public class AnimData extends AnimationState {
+public class AnimSource extends AnimationState {
     final Supplier<Object> clientAnimSupplier;
     @Setter
     @Nullable
@@ -20,7 +20,7 @@ public class AnimData extends AnimationState {
     @Getter
     boolean noBlendAtEnd = false;
 
-    public Object getDefinition() {
+    public Object definition() {
         return this.clientAnimSupplier.get();
     }
 

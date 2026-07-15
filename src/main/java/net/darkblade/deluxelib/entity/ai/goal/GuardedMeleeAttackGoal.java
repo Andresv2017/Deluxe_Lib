@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.entity.ai.goal;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.darkblade.deluxelib.entity.ai.pathing.DirectionalMoveControl;
 import net.minecraft.world.InteractionHand;
@@ -22,7 +22,7 @@ public class GuardedMeleeAttackGoal extends Goal {
     private enum Phase { CHASE, GUARD, ENGAGE }
 
     private final Mob mob;
-    private final IAnimateable<?> animable;
+    private final Animatable<?> animatable;
     private final double speed;
 
     private float attackReach = 3.0F;
@@ -57,11 +57,11 @@ public class GuardedMeleeAttackGoal extends Goal {
     private static final int RAISE_GUARD_TICKS = 6;
 
     public GuardedMeleeAttackGoal(@NotNull Mob mob, double speed) {
-        if (!(mob instanceof IAnimateable<?> a)) {
-            throw new IllegalArgumentException(mob.getClass().getName() + " must implement IAnimateable");
+        if (!(mob instanceof Animatable<?> a)) {
+            throw new IllegalArgumentException(mob.getClass().getName() + " must implement Animatable");
         }
         this.mob = mob;
-        this.animable = a;
+        this.animatable = a;
         this.speed = speed;
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
@@ -302,7 +302,7 @@ public class GuardedMeleeAttackGoal extends Goal {
         if (this.attackAnimationNames.length == 0) {
             return false;
         }
-        MobAnimator<?> animator = this.animable.getAnimator();
+        MobAnimator<?> animator = this.animatable.animator();
         for (String name : this.attackAnimationNames) {
             if (animator.isPlaying(name)) {
                 return true;
@@ -363,7 +363,7 @@ public class GuardedMeleeAttackGoal extends Goal {
             this.attackInterval = 20;
             this.currentCooldownTicks = this.attackCooldownTicks;
             this.mob.swing(InteractionHand.MAIN_HAND);
-            Integer recoveryTicks = this.onAttackAction.apply(target, this.animable.getAnimator());
+            Integer recoveryTicks = this.onAttackAction.apply(target, this.animatable.animator());
             // +10 tick margin on the safety net — the real signal is isAttackAnimationPlaying(),
             // this cap only kicks in if that never reports false.
             this.postAttackDelay = Math.max(1, recoveryTicks != null ? recoveryTicks : 10) + 10;

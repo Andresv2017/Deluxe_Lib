@@ -172,11 +172,11 @@ public abstract class AbstractFlyingEntity extends PathfinderMob implements Enem
 
     /** Corpse lingers until the death variant registered via {@code MobAnimator#registerDeath}
      * finishes (vanilla removes at 20 ticks). AbstractFlyingEntity itself doesn't require
-     * IAnimateable, so non-animated subclasses fall through to vanilla behavior. */
+     * Animatable, so non-animated subclasses fall through to vanilla behavior. */
     @Override
     protected void tickDeath() {
-        if (this instanceof net.darkblade.deluxelib.anim.IAnimateable<?> animateable) {
-            animateable.getAnimator().tickDeath();
+        if (this instanceof net.darkblade.deluxelib.anim.Animatable<?> animatable) {
+            animatable.animator().tickDeath();
         } else {
             super.tickDeath();
         }

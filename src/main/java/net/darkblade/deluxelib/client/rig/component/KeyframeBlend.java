@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.client.rig.component;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.client.anim.AnimBlend;
 import net.darkblade.deluxelib.client.rig.AnimContext;
 import net.darkblade.deluxelib.client.rig.RigComponent;
@@ -25,8 +25,8 @@ public final class KeyframeBlend<T extends LivingEntity, M extends HierarchicalM
 
     @Override
     public void apply(@NotNull T entity, @NotNull M model, @NotNull AnimContext ctx) {
-        if (!(entity instanceof IAnimateable<?> animable)) return;
-        AnimBlend.applyBlended(model, animable.getAnimator(), ctx.ageInTicks(),
+        if (!(entity instanceof Animatable<?> animatable)) return;
+        AnimBlend.applyBlended(model, animatable.animator(), ctx.ageInTicks(),
                 this.blendDurationMs, this.layer);
     }
 }

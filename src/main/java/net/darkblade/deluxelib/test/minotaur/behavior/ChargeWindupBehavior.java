@@ -18,7 +18,7 @@ public class ChargeWindupBehavior implements Behavior<MinotaurEntity, MinotaurSt
     @Override
     public void onEnter(MinotaurEntity entity, BehaviorContext context) {
         entity.getNavigation().stop();
-        entity.getAnimator().play(entity.getAnimator().getByName("charge_start"));
+        entity.animator().play(entity.animator().getByName("charge_start"));
         // TODO: rugido sordo + partículas de tierra en la pezuña
     }
 

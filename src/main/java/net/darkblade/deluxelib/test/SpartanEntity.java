@@ -1,9 +1,9 @@
 package net.darkblade.deluxelib.test;
 
-import net.darkblade.deluxelib.anim.AnimData;
+import net.darkblade.deluxelib.anim.AnimSource;
 import net.darkblade.deluxelib.anim.Loop;
 import net.darkblade.deluxelib.anim.MobAnimator;
-import net.darkblade.deluxelib.anim.SimpleAnimation;
+import net.darkblade.deluxelib.anim.StandardAnimation;
 import net.darkblade.deluxelib.combat.AttackShape;
 import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.GuardingMeleeEntity;
@@ -70,31 +70,31 @@ public class SpartanEntity extends GuardingMeleeEntity {
     }
 
     @Override
-    public @NotNull MobAnimator<SpartanEntity> getAnimator() {
+    public @NotNull MobAnimator<SpartanEntity> animator() {
         return this.animator;
     }
 
     @Override
-    public void initAnimations() {
-        AnimData idleData       = new AnimData(() -> SpartanAnimation.IDLE);
-        AnimData walkData       = new AnimData(() -> SpartanAnimation.WALK);
-        AnimData runData        = new AnimData(() -> SpartanAnimation.RUN);
-        AnimData attackData     = new AnimData(() -> SpartanAnimation.ATTACK);
-        AnimData guardData      = new AnimData(() -> SpartanAnimation.GUARD);
-        AnimData guardLeftData  = new AnimData(() -> SpartanAnimation.GUARD_LEFT);
-        AnimData guardRightData = new AnimData(() -> SpartanAnimation.GUARD_RIGHT);
-        AnimData deathData      = new AnimData(() -> SpartanAnimation.DEATH);
-        AnimData death2Data     = new AnimData(() -> SpartanAnimation.DEATH2);
+    public void registerAnimations() {
+        AnimSource idleData       = new AnimSource(() -> SpartanAnimation.IDLE);
+        AnimSource walkData       = new AnimSource(() -> SpartanAnimation.WALK);
+        AnimSource runData        = new AnimSource(() -> SpartanAnimation.RUN);
+        AnimSource attackData     = new AnimSource(() -> SpartanAnimation.ATTACK);
+        AnimSource guardData      = new AnimSource(() -> SpartanAnimation.GUARD);
+        AnimSource guardLeftData  = new AnimSource(() -> SpartanAnimation.GUARD_LEFT);
+        AnimSource guardRightData = new AnimSource(() -> SpartanAnimation.GUARD_RIGHT);
+        AnimSource deathData      = new AnimSource(() -> SpartanAnimation.DEATH);
+        AnimSource death2Data     = new AnimSource(() -> SpartanAnimation.DEATH2);
 
-        SimpleAnimation idle        = new SimpleAnimation("idle",         idleData,        Loop.CYCLE, 0, 3, 2.0F);
-        SimpleAnimation walk        = new SimpleAnimation("walk",         walkData,        Loop.CYCLE, 0, 2, 1.3514F);
-        SimpleAnimation run         = new SimpleAnimation("run",          runData,         Loop.CYCLE, 0, 1, 0.5F);
-        SimpleAnimation attack      = new SimpleAnimation("attack",       attackData,      Loop.ONCE,  0, 0, 0.5952F);
-        SimpleAnimation guard       = new SimpleAnimation("guard",        guardData,       Loop.CYCLE, 0, 0, 2.0F);
-        SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
-        SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
-        SimpleAnimation death       = new SimpleAnimation("death",        deathData,       Loop.ONCE,  0, 0, 2.0F);
-        SimpleAnimation death2      = new SimpleAnimation("death2",       death2Data,      Loop.ONCE,  0, 0, 2.0F);
+        StandardAnimation idle        = new StandardAnimation("idle",         idleData,        Loop.REPEATING, 0, 3, 2.0F);
+        StandardAnimation walk        = new StandardAnimation("walk",         walkData,        Loop.REPEATING, 0, 2, 1.3514F);
+        StandardAnimation run         = new StandardAnimation("run",          runData,         Loop.REPEATING, 0, 1, 0.5F);
+        StandardAnimation attack      = new StandardAnimation("attack",       attackData,      Loop.PLAY_ONCE,  0, 0, 0.5952F);
+        StandardAnimation guard       = new StandardAnimation("guard",        guardData,       Loop.REPEATING, 0, 0, 2.0F);
+        StandardAnimation guardLeft   = new StandardAnimation("guard_left",   guardLeftData,   Loop.REPEATING, 0, 0, 2.0F);
+        StandardAnimation guardRight  = new StandardAnimation("guard_right",  guardRightData,  Loop.REPEATING, 0, 0, 2.0F);
+        StandardAnimation death       = new StandardAnimation("death",        deathData,       Loop.PLAY_ONCE,  0, 0, 2.0F);
+        StandardAnimation death2      = new StandardAnimation("death2",       death2Data,      Loop.PLAY_ONCE,  0, 0, 2.0F);
 
         // Per-animation blend tuning, matching Athenian: responsive locomotion swaps, attacks
         // that commit fast (200ms in) and settle slow out of the swing (300ms out).

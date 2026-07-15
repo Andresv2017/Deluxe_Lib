@@ -17,15 +17,15 @@ import java.util.Map;
 
 @UtilityClass
 @OnlyIn(Dist.CLIENT)
-public class BlendAnimInterpolator {
-    public void apply(@NotNull HierarchicalModel<?> model, @NotNull List<AnimInstance> instances) {
-        float totalWeight = (float) instances.stream().mapToDouble(AnimInstance::weight).sum();
+public class KeyframeBlender {
+    public void blend(@NotNull HierarchicalModel<?> model, @NotNull List<AnimSample> instances) {
+        float totalWeight = (float) instances.stream().mapToDouble(AnimSample::weight).sum();
         if (totalWeight <= 0.0F) {
             return;
         }
         Map<String, Map<AnimationChannel.Target, Vector3f>> accumMap = new HashMap<>();
         float invTotal = 1.0F / totalWeight;
-        for (AnimInstance ins : instances) {
+        for (AnimSample ins : instances) {
             processDefinition(ins, invTotal, accumMap);
         }
         accumMap.forEach((boneName, targets) -> {
@@ -35,22 +35,22 @@ public class BlendAnimInterpolator {
         });
     }
 
-    private void processDefinition(@NotNull AnimInstance ins, float invTotal, @NotNull Map<String, Map<AnimationChannel.Target, Vector3f>> accumMap) {
+    private void processDefinition(@NotNull AnimSample ins, float invTotal, @NotNull Map<String, Map<AnimationChannel.Target, Vector3f>> accumMap) {
         float weight = ins.weight() * invTotal;
-        ins.def().boneAnimations().forEach((bone, channels) -> {
+        ins.definition().boneAnimations().forEach((bone, channels) -> {
             var targets = accumMap.computeIfAbsent(bone, k -> new HashMap<>());
             for (AnimationChannel channel : channels) {
-                Vector3f vec = interpolate(channel, ins.def(), ins.accumulatedMs());
+                Vector3f vec = interpolate(channel, ins.definition(), ins.accumulatedMs());
                 targets.computeIfAbsent(channel.target(), t -> new Vector3f()).add(vec.mul(weight));
             }
         });
     }
 
-    private @NotNull Vector3f interpolate(@NotNull AnimationChannel channel, @NotNull AnimationDefinition def, long accumMs) {
+    private @NotNull Vector3f interpolate(@NotNull AnimationChannel channel, @NotNull AnimationDefinition definition, long accumMs) {
         Keyframe[] frames = channel.keyframes();
         float time = accumMs / 1000.0F;
-        if (def.looping()) {
-            time %= def.lengthInSeconds();
+        if (definition.looping()) {
+            time %= definition.lengthInSeconds();
         }
         float finalTime = time;
         int i = Math.max(0, Mth.binarySearch(0, frames.length, idx -> finalTime <= frames[idx].timestamp()) - 1);

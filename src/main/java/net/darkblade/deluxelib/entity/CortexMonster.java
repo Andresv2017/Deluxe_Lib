@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.entity;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.entity.ai.cortex.Cortex;
 import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
 import net.darkblade.deluxelib.entity.ai.cortex.goal.CortexGoal;
@@ -184,12 +184,12 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
     }
 
     /** Corpse lingers until the death variant registered via {@code MobAnimator#registerDeath}
-     * finishes (vanilla removes at 20 ticks). CortexMonster itself doesn't require IAnimateable,
+     * finishes (vanilla removes at 20 ticks). CortexMonster itself doesn't require Animatable,
      * so non-animated subclasses fall through to vanilla behavior. */
     @Override
     protected void tickDeath() {
-        if (this instanceof IAnimateable<?> animateable) {
-            animateable.getAnimator().tickDeath();
+        if (this instanceof Animatable<?> animatable) {
+            animatable.animator().tickDeath();
         } else {
             super.tickDeath();
         }

@@ -1,9 +1,9 @@
 package net.darkblade.deluxelib.test;
 
-import net.darkblade.deluxelib.anim.AnimData;
+import net.darkblade.deluxelib.anim.AnimSource;
 import net.darkblade.deluxelib.anim.Loop;
 import net.darkblade.deluxelib.anim.MobAnimator;
-import net.darkblade.deluxelib.anim.SimpleAnimation;
+import net.darkblade.deluxelib.anim.StandardAnimation;
 import net.darkblade.deluxelib.combat.AttackShape;
 import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.GuardingMeleeEntity;
@@ -75,33 +75,33 @@ public class AthenianEntity extends GuardingMeleeEntity {
     }
 
     @Override
-    public @NotNull MobAnimator<AthenianEntity> getAnimator() {
+    public @NotNull MobAnimator<AthenianEntity> animator() {
         return this.animator;
     }
 
     @Override
-    public void initAnimations() {
-        AnimData idleData       = new AnimData(() -> AthenianAnimation.IDLE);
-        AnimData walkData       = new AnimData(() -> AthenianAnimation.WALK);
-        AnimData runData        = new AnimData(() -> AthenianAnimation.RUN);
-        AnimData attackData     = new AnimData(() -> AthenianAnimation.ATTACK);
-        AnimData attackSliceData = new AnimData(() -> AthenianAnimation.ATTACK_SLICE);
-        AnimData guardData      = new AnimData(() -> AthenianAnimation.GUARD);
-        AnimData guardLeftData  = new AnimData(() -> AthenianAnimation.GUARD_LEFT);
-        AnimData guardRightData = new AnimData(() -> AthenianAnimation.GUARD_RIGHT);
-        AnimData deathData      = new AnimData(() -> AthenianAnimation.DEATH);
-        AnimData death2Data     = new AnimData(() -> AthenianAnimation.DEATH2);
+    public void registerAnimations() {
+        AnimSource idleData       = new AnimSource(() -> AthenianAnimation.IDLE);
+        AnimSource walkData       = new AnimSource(() -> AthenianAnimation.WALK);
+        AnimSource runData        = new AnimSource(() -> AthenianAnimation.RUN);
+        AnimSource attackData     = new AnimSource(() -> AthenianAnimation.ATTACK);
+        AnimSource attackSliceData = new AnimSource(() -> AthenianAnimation.ATTACK_SLICE);
+        AnimSource guardData      = new AnimSource(() -> AthenianAnimation.GUARD);
+        AnimSource guardLeftData  = new AnimSource(() -> AthenianAnimation.GUARD_LEFT);
+        AnimSource guardRightData = new AnimSource(() -> AthenianAnimation.GUARD_RIGHT);
+        AnimSource deathData      = new AnimSource(() -> AthenianAnimation.DEATH);
+        AnimSource death2Data     = new AnimSource(() -> AthenianAnimation.DEATH2);
 
-        SimpleAnimation idle        = new SimpleAnimation("idle",         idleData,        Loop.CYCLE, 0, 3, 2.0F);
-        SimpleAnimation walk        = new SimpleAnimation("walk",         walkData,        Loop.CYCLE, 0, 2, 1.3514F);
-        SimpleAnimation run         = new SimpleAnimation("run",          runData,         Loop.CYCLE, 0, 1, 0.5F);
-        SimpleAnimation attack      = new SimpleAnimation("attack",       attackData,      Loop.ONCE,  0, 0, 0.7F);
-        SimpleAnimation attackSlice = new SimpleAnimation("attack_slice", attackSliceData, Loop.ONCE,  0, 0, 0.95F);
-        SimpleAnimation guard       = new SimpleAnimation("guard",        guardData,       Loop.CYCLE, 0, 0, 2.0F);
-        SimpleAnimation guardLeft   = new SimpleAnimation("guard_left",   guardLeftData,   Loop.CYCLE, 0, 0, 2.0F);
-        SimpleAnimation guardRight  = new SimpleAnimation("guard_right",  guardRightData,  Loop.CYCLE, 0, 0, 2.0F);
-        SimpleAnimation death       = new SimpleAnimation("death",        deathData,       Loop.ONCE,  0, 0, 2.1667F);
-        SimpleAnimation death2      = new SimpleAnimation("death2",       death2Data,      Loop.ONCE,  0, 0, 2.0F);
+        StandardAnimation idle        = new StandardAnimation("idle",         idleData,        Loop.REPEATING, 0, 3, 2.0F);
+        StandardAnimation walk        = new StandardAnimation("walk",         walkData,        Loop.REPEATING, 0, 2, 1.3514F);
+        StandardAnimation run         = new StandardAnimation("run",          runData,         Loop.REPEATING, 0, 1, 0.5F);
+        StandardAnimation attack      = new StandardAnimation("attack",       attackData,      Loop.PLAY_ONCE,  0, 0, 0.7F);
+        StandardAnimation attackSlice = new StandardAnimation("attack_slice", attackSliceData, Loop.PLAY_ONCE,  0, 0, 0.95F);
+        StandardAnimation guard       = new StandardAnimation("guard",        guardData,       Loop.REPEATING, 0, 0, 2.0F);
+        StandardAnimation guardLeft   = new StandardAnimation("guard_left",   guardLeftData,   Loop.REPEATING, 0, 0, 2.0F);
+        StandardAnimation guardRight  = new StandardAnimation("guard_right",  guardRightData,  Loop.REPEATING, 0, 0, 2.0F);
+        StandardAnimation death       = new StandardAnimation("death",        deathData,       Loop.PLAY_ONCE,  0, 0, 2.1667F);
+        StandardAnimation death2      = new StandardAnimation("death2",       death2Data,      Loop.PLAY_ONCE,  0, 0, 2.0F);
 
         idle.blendInMs(150).blendOutMs(150);
         walk.blendInMs(150).blendOutMs(150);

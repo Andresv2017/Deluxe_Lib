@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 @Slf4j
 @Getter
@@ -30,10 +31,10 @@ import java.util.function.Consumer;
 @EqualsAndHashCode(of = "name")
 @ToString(onlyExplicitlyIncluded = true)
 @FieldDefaults(level = AccessLevel.PROTECTED)
-public abstract class BaseAnimation implements IAnimation {
+public abstract class BaseAnimation implements Animation {
     @ToString.Include
     final String name;
-    final AnimData data;
+    final AnimSource data;
     @NonFinal
     @ToString.Include
     int durationTicks;
@@ -79,11 +80,11 @@ public abstract class BaseAnimation implements IAnimation {
     final int priority;
     @ToString.Include
     final int layer;
-    IPlayCondition playCondition = anim -> true;
+    Predicate<BaseAnimation> playCondition = anim -> true;
     private final List<Consumer<LivingEntity>> startActions = new ArrayList<>();
     private final Map<Integer, List<Consumer<LivingEntity>>> frameEvents = new HashMap<>();
 
-    public BaseAnimation(@NotNull String name, @NotNull AnimData data, @NotNull Loop loop, int layer, int priority, float duration) {
+    public BaseAnimation(@NotNull String name, @NotNull AnimSource data, @NotNull Loop loop, int layer, int priority, float duration) {
         this.name = name;
         this.data = data;
         this.durationTicks = (int) (duration * 20.0F);
@@ -152,12 +153,12 @@ public abstract class BaseAnimation implements IAnimation {
 
     public void attachAnimator(@NotNull MobAnimator<?> animator) {
         this.animator = animator;
-        this.getData().setEntity(animator.getEntity());
+        this.source().setEntity(animator.getEntity());
     }
 
     @Override
     public boolean canPlay() {
-        return this.playCondition.canPlay(this);
+        return this.playCondition.test(this);
     }
 
     @Override
@@ -184,7 +185,7 @@ public abstract class BaseAnimation implements IAnimation {
         }
         this.tick++;
         if (--this.ticksRemaining <= 0) {
-            if (this.loop == Loop.CYCLE && (clientSide || this.canPlay())) {
+            if (this.loop.repeats() && (clientSide || this.canPlay())) {
                 this.restartCycle();
             } else {
                 this.stop();
@@ -216,7 +217,7 @@ public abstract class BaseAnimation implements IAnimation {
             return;
         }
         this.playing = false;
-        this.getData().stop();
+        this.source().stop();
         // Arm the trailing immunity window as the animation ends, so it bridges into whatever plays
         // next. Only if the window had actually opened — an attack interrupted before its tail
         // reached the invulnerable range must not hand out trail immunity it never earned.
@@ -235,13 +236,13 @@ public abstract class BaseAnimation implements IAnimation {
         this.ticksRemaining = this.getDuration();
         this.tick = 0;
         if (this.animator != null) {
-            this.getData().start(this.animator.getEntity().tickCount);
+            this.source().start(this.animator.getEntity().tickCount);
             if (!this.startActions.isEmpty() && !this.animator.getEntity().level().isClientSide) {
                 LivingEntity entity = this.animator.getEntity();
                 this.startActions.forEach(a -> a.accept(entity));
             }
         } else {
-            this.getData().reset();
+            this.source().reset();
         }
     }
 
@@ -256,7 +257,7 @@ public abstract class BaseAnimation implements IAnimation {
 
     protected void triggerNextAnimation() {
         if (this.nextAnimation != null && this.animator != null) {
-            IAnimation next = this.animator.getByName(this.nextAnimation);
+            Animation next = this.animator.getByName(this.nextAnimation);
             if (!next.isPlaying() && next.canPlay()) {
                 next.start();
             }
@@ -280,7 +281,7 @@ public abstract class BaseAnimation implements IAnimation {
     }
 
     @Override
-    public @NotNull AnimData getData() {
+    public @NotNull AnimSource source() {
         return this.data;
     }
 

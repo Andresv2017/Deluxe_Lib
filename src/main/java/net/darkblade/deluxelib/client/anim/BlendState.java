@@ -2,7 +2,7 @@ package net.darkblade.deluxelib.client.anim;
 
 import net.minecraft.client.animation.AnimationDefinition;
 import net.darkblade.deluxelib.anim.BaseAnimation;
-import net.darkblade.deluxelib.anim.IAnimation;
+import net.darkblade.deluxelib.anim.Animation;
 import net.darkblade.deluxelib.anim.MobAnimator;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -76,7 +76,7 @@ public final class BlendState {
             if (this.currentAnim != null) {
                 long frozenAccum = 0L;
                 try {
-                    frozenAccum = animator.getByName(this.currentAnim).getData().getAccumulatedTime();
+                    frozenAccum = animator.getByName(this.currentAnim).source().getAccumulatedTime();
                 } catch (Exception ignored) {
                     // animation no longer registered — drop it silently, nothing to freeze
                 }
@@ -106,28 +106,28 @@ public final class BlendState {
         });
     }
 
-    public @NotNull List<AnimInstance> collect(@NotNull MobAnimator<?> animator) {
-        List<AnimInstance> instances = new ArrayList<>();
+    public @NotNull List<AnimSample> collect(@NotNull MobAnimator<?> animator) {
+        List<AnimSample> instances = new ArrayList<>();
         for (FadingLayer f : this.fading) {
             try {
-                IAnimation anim = animator.getByName(f.name);
-                if (anim.getData().isNoBlendAtEnd()) {
+                Animation anim = animator.getByName(f.name);
+                if (anim.source().isNoBlendAtEnd()) {
                     continue;
                 }
                 float w = smoothstep(f.weight);
                 if (w <= 0.001F) {
                     continue;
                 }
-                instances.add(new AnimInstance((AnimationDefinition) anim.getData().getDefinition(), f.frozenAccumMs, w));
+                instances.add(new AnimSample((AnimationDefinition) anim.source().definition(), f.frozenAccumMs, w));
             } catch (Exception ignored) {
                 // animation no longer registered — skip this layer
             }
         }
         if (this.currentAnim != null) {
             try {
-                IAnimation cur = animator.getByName(this.currentAnim);
-                instances.add(new AnimInstance((AnimationDefinition) cur.getData().getDefinition(),
-                        cur.getData().getAccumulatedTime(), smoothstep(this.currentBlendProgress)));
+                Animation cur = animator.getByName(this.currentAnim);
+                instances.add(new AnimSample((AnimationDefinition) cur.source().definition(),
+                        cur.source().getAccumulatedTime(), smoothstep(this.currentBlendProgress)));
             } catch (Exception ignored) {
                 // animation no longer registered — nothing to render this frame
             }
@@ -142,7 +142,7 @@ public final class BlendState {
             return defaultMs;
         }
         try {
-            IAnimation outgoing = animator.getByName(outgoingName);
+            Animation outgoing = animator.getByName(outgoingName);
             if (outgoing instanceof BaseAnimation base && base.getBlendOutMs() >= 0) {
                 return base.getBlendOutMs();
             }
@@ -159,7 +159,7 @@ public final class BlendState {
             return defaultMs;
         }
         try {
-            IAnimation incoming = animator.getByName(incomingName);
+            Animation incoming = animator.getByName(incomingName);
             if (incoming instanceof BaseAnimation base && base.getBlendInMs() >= 0) {
                 return base.getBlendInMs();
             }

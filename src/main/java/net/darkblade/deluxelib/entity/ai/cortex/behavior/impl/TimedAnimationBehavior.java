@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.entity.ai.cortex.behavior.impl;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
 import net.darkblade.deluxelib.entity.ai.cortex.behavior.Behavior;
 import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * @param <E> entity type
  * @param <S> state enum type
  */
-public class TimedAnimationBehavior<E extends Mob & IAnimateable<E>, S extends Enum<S> & StateEnum> implements Behavior<E, S> {
+public class TimedAnimationBehavior<E extends Mob & Animatable<E>, S extends Enum<S> & StateEnum> implements Behavior<E, S> {
 
     @Nullable
     private final String animationName;
@@ -61,7 +61,7 @@ public class TimedAnimationBehavior<E extends Mob & IAnimateable<E>, S extends E
     public void onEnter(E entity, BehaviorContext context) {
         entity.getNavigation().stop();
         if (animationName != null) {
-            entity.getAnimator().play(entity.getAnimator().getByName(animationName));
+            entity.animator().play(entity.animator().getByName(animationName));
         }
     }
 
@@ -86,7 +86,7 @@ public class TimedAnimationBehavior<E extends Mob & IAnimateable<E>, S extends E
     @Override
     public void onExit(E entity, BehaviorContext context, boolean interrupted) {
         if (interrupted && animationName != null) {
-            entity.getAnimator().stop(entity.getAnimator().getByName(animationName));
+            entity.animator().stop(entity.animator().getByName(animationName));
         }
     }
 

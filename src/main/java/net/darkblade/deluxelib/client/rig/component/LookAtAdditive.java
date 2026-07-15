@@ -1,6 +1,6 @@
 package net.darkblade.deluxelib.client.rig.component;
 
-import net.darkblade.deluxelib.anim.IAnimateable;
+import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.client.rig.AnimContext;
 import net.darkblade.deluxelib.client.rig.RigComponent;
 import net.minecraft.client.model.HierarchicalModel;
@@ -59,7 +59,7 @@ public final class LookAtAdditive<T extends LivingEntity, M extends Hierarchical
         State state = this.entityStates.computeIfAbsent(entity, e -> new State());
 
         float dt      = deltaSeconds(state);
-        boolean blocked = entity instanceof IAnimateable<?> a && a.getAnimator().isAdditiveBlocked();
+        boolean blocked = entity instanceof Animatable<?> a && a.animator().isAdditiveBlocked();
         float target  = blocked ? 0.0f : 1.0f;
         float alpha   = 1.0f - (float) Math.exp(-FADE_RATE * dt);
         state.weight  = Mth.lerp(alpha, state.weight, target);

@@ -28,7 +28,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.EnumSet;
 
-public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<ArpyEntity>, IArmoredEntity {
+public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyEntity>, IArmoredEntity {
 
     private static final EntityDataAccessor<Boolean> DATA_IS_DIVING =
             SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);
@@ -365,33 +365,33 @@ public class ArpyEntity extends AbstractFlyingEntity implements IAnimateable<Arp
     }
 
     // -----------------------------------------------------------------------
-    // IAnimateable
+    // Animatable
     // -----------------------------------------------------------------------
     @Override
-    public @NotNull MobAnimator<ArpyEntity> getAnimator() {
+    public @NotNull MobAnimator<ArpyEntity> animator() {
         return this.animator;
     }
 
     @Override
-    public void initAnimations() {
-        SimpleAnimation idleGround = new SimpleAnimation("idle_ground",
-                new AnimData(() -> ArpyAnimation.idle_ground), Loop.CYCLE, 0, 3, 1.0F);
-        SimpleAnimation walk = new SimpleAnimation("walk",
-                new AnimData(() -> ArpyAnimation.walk), Loop.CYCLE, 0, 2, 1.0F);
-        SimpleAnimation takeOff = new SimpleAnimation("take_off",
-                new AnimData(() -> ArpyAnimation.take_off), Loop.ONCE, 0, 0, 1.5F);
-        SimpleAnimation idleFly = new SimpleAnimation("idle_fly",
-                new AnimData(() -> ArpyAnimation.idle_fly), Loop.CYCLE, 0, 3, 1.0528F);
-        SimpleAnimation flySprint = new SimpleAnimation("fly_sprint",
-                new AnimData(() -> ArpyAnimation.fly_sprint), Loop.CYCLE, 0, 2, 1.0085F);
-        SimpleAnimation flySprintAngry = new SimpleAnimation("fly_sprint_angry",
-                new AnimData(() -> ArpyAnimation.fly_sprint_angry), Loop.CYCLE, 0, 1, 1.0248F);
-        SimpleAnimation diveAttack = new SimpleAnimation("dive_attack",
-                new AnimData(() -> ArpyAnimation.dive_attack), Loop.CYCLE, 0, 0, 1.0417F);
-        SimpleAnimation diveReturn = new SimpleAnimation("dive_attack_return",
-                new AnimData(() -> ArpyAnimation.dive_attack_return), Loop.ONCE, 0, 0, 0.5F);
-        SimpleAnimation landing = new SimpleAnimation("landing",
-                new AnimData(() -> ArpyAnimation.landing), Loop.ONCE, 0, 0, 0.5F);
+    public void registerAnimations() {
+        StandardAnimation idleGround = new StandardAnimation("idle_ground",
+                new AnimSource(() -> ArpyAnimation.idle_ground), Loop.REPEATING, 0, 3, 1.0F);
+        StandardAnimation walk = new StandardAnimation("walk",
+                new AnimSource(() -> ArpyAnimation.walk), Loop.REPEATING, 0, 2, 1.0F);
+        StandardAnimation takeOff = new StandardAnimation("take_off",
+                new AnimSource(() -> ArpyAnimation.take_off), Loop.PLAY_ONCE, 0, 0, 1.5F);
+        StandardAnimation idleFly = new StandardAnimation("idle_fly",
+                new AnimSource(() -> ArpyAnimation.idle_fly), Loop.REPEATING, 0, 3, 1.0528F);
+        StandardAnimation flySprint = new StandardAnimation("fly_sprint",
+                new AnimSource(() -> ArpyAnimation.fly_sprint), Loop.REPEATING, 0, 2, 1.0085F);
+        StandardAnimation flySprintAngry = new StandardAnimation("fly_sprint_angry",
+                new AnimSource(() -> ArpyAnimation.fly_sprint_angry), Loop.REPEATING, 0, 1, 1.0248F);
+        StandardAnimation diveAttack = new StandardAnimation("dive_attack",
+                new AnimSource(() -> ArpyAnimation.dive_attack), Loop.REPEATING, 0, 0, 1.0417F);
+        StandardAnimation diveReturn = new StandardAnimation("dive_attack_return",
+                new AnimSource(() -> ArpyAnimation.dive_attack_return), Loop.PLAY_ONCE, 0, 0, 0.5F);
+        StandardAnimation landing = new StandardAnimation("landing",
+                new AnimSource(() -> ArpyAnimation.landing), Loop.PLAY_ONCE, 0, 0, 0.5F);
 
         // Per-animation blend tuning. Ground locomotion swaps fast (responsive); aerial poses are
         // broad and slow-moving, so their crossfades breathe more (soaring feel). take_off commits
