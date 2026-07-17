@@ -72,6 +72,20 @@ public class MobAnimator<T extends LivingEntity> {
      * holds the corpse exactly as long as the animation that is actually playing. */
     @NonFinal
     @Nullable String currentDeathAnimation = null;
+    /** Safety cap on the falling stage of a {@link #registerFallingDeath} chain: if the corpse
+     * never registers a landing (falling into the void, unloaded terrain), the impact stage is
+     * forced once {@code deathTime} reaches this. */
+    public static final int FALLING_DEATH_TIMEOUT_TICKS = 200;
+    /** Falling stage of the two-stage death registered via {@link #registerFallingDeath};
+     * loops open-ended while the corpse drops. */
+    @NonFinal
+    @Nullable String fallingDeathAnimation = null;
+    /** Impact stage of the falling-death chain — played when the corpse lands. */
+    @NonFinal
+    @Nullable String fallingImpactAnimation = null;
+    /** deathTime at which the impact stage started; corpse removal counts its duration from here. */
+    @NonFinal
+    int impactStartDeathTime = 0;
 
     @Contract("_ -> this")
     public @NotNull MobAnimator<T> register(Animation @NotNull ... anims) {
@@ -114,6 +128,31 @@ public class MobAnimator<T extends LivingEntity> {
                 base.setCanInterrupt(false);
             }
         }
+        return this;
+    }
+
+    /**
+     * Register a two-stage falling death. {@code fall} enters the death-variant pool like any
+     * {@link #registerDeath} animation — gate it with a play condition such as {@code isFlying()}
+     * — and should be REPEATING: it loops open-ended while the corpse drops. The moment the corpse
+     * lands (ground contact, water, or the {@link #FALLING_DEATH_TIMEOUT_TICKS} safety cap) it
+     * chains into {@code impact} (PLAY_ONCE), and the corpse is removed when that finishes.
+     *
+     * <p>The dying entity must actually fall: a mob that dies mid-flight has {@code noGravity}
+     * set. {@code AbstractFlyingEntity} clears it in {@code die()}; entities not extending it
+     * must do the same or the corpse hovers forever and only the timeout ends the chain.
+     *
+     * <p>Register both stages at the layer's top priority, like other death variants.
+     */
+    @Contract("_, _ -> this")
+    public @NotNull MobAnimator<T> registerFallingDeath(@NotNull Animation fall, @NotNull Animation impact) {
+        this.registerDeath(fall);
+        this.register(impact);
+        if (impact instanceof BaseAnimation base) {
+            base.setCanInterrupt(false);
+        }
+        this.fallingDeathAnimation = fall.getName();
+        this.fallingImpactAnimation = impact.getName();
         return this;
     }
 
@@ -160,6 +199,12 @@ public class MobAnimator<T extends LivingEntity> {
             }
             for (Animation anim : layer.anims.values()) {
                 if (!anim.isPlaying() && anim instanceof BaseAnimation base && base.getLoop().repeats() && anim.canPlay()) {
+                    // Death variants start only through startDeathAnimation()/the falling-death
+                    // chain: a REPEATING variant whose play condition holds on a LIVING entity
+                    // (e.g. death_falling gated on isFlying) must not auto-start mid-flight.
+                    if (this.deathAnimations.contains(anim.getName())) {
+                        continue;
+                    }
                     Animation current = layer.current();
                     // <= so an equal-priority CYCLE waits for whatever is playing (e.g. a ONCE
                     // attack at the same priority) instead of piling up on top of it.
@@ -214,17 +259,48 @@ public class MobAnimator<T extends LivingEntity> {
      */
     public void tickDeath() {
         ++this.entity.deathTime;
-        if (this.entity.deathTime >= this.deathDurationTicks()
-                && !this.entity.level().isClientSide() && !this.entity.isRemoved()) {
+        if (this.entity.level().isClientSide()) {
+            return;
+        }
+        this.tickFallingDeathTransition();
+        if (this.entity.deathTime >= this.deathDurationTicks() && !this.entity.isRemoved()) {
             this.entity.level().broadcastEntityEvent(this.entity, (byte) 60);
             this.entity.remove(Entity.RemovalReason.KILLED);
         }
     }
 
+    /** While the falling stage of a {@link #registerFallingDeath} chain is active, watches for
+     * the corpse landing (ground contact, water — collision flags never fire on fluids — or the
+     * timeout) and chains into the impact stage. Server-side only; the client receives the swap
+     * through the normal animation sync. */
+    private void tickFallingDeathTransition() {
+        if (this.currentDeathAnimation == null
+                || !this.currentDeathAnimation.equals(this.fallingDeathAnimation)) {
+            return;
+        }
+        boolean landed = this.entity.onGround() || this.entity.isInWater()
+                || this.entity.deathTime >= FALLING_DEATH_TIMEOUT_TICKS;
+        if (!landed) {
+            return;
+        }
+        this.currentDeathAnimation = this.fallingImpactAnimation;
+        this.impactStartDeathTime = this.entity.deathTime;
+        this.play(this.getByName(this.fallingImpactAnimation));
+    }
+
     private int deathDurationTicks() {
-        if (this.currentDeathAnimation != null
-                && this.getByName(this.currentDeathAnimation) instanceof BaseAnimation base) {
-            return base.getDuration() + 1;
+        if (this.currentDeathAnimation == null) {
+            return 20;
+        }
+        if (this.currentDeathAnimation.equals(this.fallingDeathAnimation)) {
+            // Open-ended fall: unreachable in practice — the landing transition converts to the
+            // impact stage at FALLING_DEATH_TIMEOUT_TICKS at the latest; belt-and-braces bound.
+            return FALLING_DEATH_TIMEOUT_TICKS + 20;
+        }
+        if (this.getByName(this.currentDeathAnimation) instanceof BaseAnimation base) {
+            int start = this.currentDeathAnimation.equals(this.fallingImpactAnimation)
+                    ? this.impactStartDeathTime : 0;
+            return start + base.getDuration() + 1;
         }
         return 20;
     }

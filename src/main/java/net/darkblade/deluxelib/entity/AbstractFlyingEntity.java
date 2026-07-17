@@ -182,6 +182,19 @@ public abstract class AbstractFlyingEntity extends PathfinderMob implements Enem
         }
     }
 
+    /** A mob dying mid-flight still has noGravity set — without clearing it the corpse floats in
+     * place instead of falling, and a falling-death chain ({@code MobAnimator#registerFallingDeath})
+     * never reaches its impact stage. Dead mobs are immobile (no move control ticks), but physics
+     * still applies, so clearing the flag is all it takes for the body to drop. */
+    @Override
+    public void die(@NotNull net.minecraft.world.damagesource.DamageSource damageSource) {
+        super.die(damageSource);
+        if (!this.level().isClientSide && this.isFlying()) {
+            this.setNoGravity(false);
+            this.getNavigation().stop();
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Persistence — the flight EDAs aren't saved to NBT, so without this a chunk
     // reload drops a mid-flight entity back into grounded logic while it floats
@@ -560,7 +573,9 @@ public abstract class AbstractFlyingEntity extends PathfinderMob implements Enem
         this.prevFlightPitch = this.flightPitch;
         this.prevFlightRoll = this.flightRoll;
 
-        if (!isFlying() || (isTakingOff() && !applyTiltDuringTakeoff())) {
+        // isDeadOrDying: the authored death animation owns the corpse pose — the near-vertical
+        // drop of a falling death would otherwise clamp flightPitch full nose-down on top of it.
+        if (!isFlying() || this.isDeadOrDying() || (isTakingOff() && !applyTiltDuringTakeoff())) {
             this.flightPitch = Mth.lerp(0.1f, this.flightPitch, 0f);
             this.flightRoll = Mth.lerp(0.1f, this.flightRoll, 0f);
             this.smoothedVerticalSpeed = 0f;
@@ -599,7 +614,8 @@ public abstract class AbstractFlyingEntity extends PathfinderMob implements Enem
     private void tickClientRotation() {
         float targetPitch = 0f;
         float targetRoll = 0f;
-        if (isFlying() && (!isTakingOff() || applyTiltDuringTakeoff())) {
+        // isDeadOrDying mirrors the server branch: death animations own the corpse pose.
+        if (isFlying() && !this.isDeadOrDying() && (!isTakingOff() || applyTiltDuringTakeoff())) {
             float vy = (float) (this.getY() - this.yo);
             double dx = this.getX() - this.xo;
             double dz = this.getZ() - this.zo;

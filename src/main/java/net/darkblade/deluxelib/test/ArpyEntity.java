@@ -392,6 +392,14 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
                 new AnimSource(() -> ArpyAnimation.dive_attack_return), Loop.PLAY_ONCE, 0, 0, 0.5F);
         StandardAnimation landing = new StandardAnimation("landing",
                 new AnimSource(() -> ArpyAnimation.landing), Loop.PLAY_ONCE, 0, 0, 0.5F);
+        StandardAnimation deathGround = new StandardAnimation("death_ground",
+                new AnimSource(() -> ArpyAnimation.death_ground), Loop.PLAY_ONCE, 0, 0, 2.375F);
+        StandardAnimation deathGround2 = new StandardAnimation("death_ground2",
+                new AnimSource(() -> ArpyAnimation.death_ground2), Loop.PLAY_ONCE, 0, 0, 2.4167F);
+        StandardAnimation deathFalling = new StandardAnimation("death_falling",
+                new AnimSource(() -> ArpyAnimation.death_falling), Loop.REPEATING, 0, 0, 1.0526F);
+        StandardAnimation hitGround = new StandardAnimation("hit_ground",
+                new AnimSource(() -> ArpyAnimation.hit_ground), Loop.PLAY_ONCE, 0, 0, 1.5228F);
 
         // Per-animation blend tuning. Ground locomotion swaps fast (responsive); aerial poses are
         // broad and slow-moving, so their crossfades breathe more (soaring feel). take_off commits
@@ -415,6 +423,11 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
         takeOff.blendInMs(100).blendOutMs(300);
         landing.blendInMs(150).blendOutMs(250);
         diveAttack.blendInMs(100).blendOutMs(250);
+        deathGround.blendInMs(150);
+        deathGround2.blendInMs(150);
+        deathFalling.blendInMs(200);
+        // Short blend: the fall→impact cut IS the impact — a long crossfade softens it away.
+        hitGround.blendInMs(100);
 
         // dive_attack is CYCLE at 20 ticks/loop (tick resets to 0 each restartCycle) and isDiving()
         // can stay true for a variable number of loops depending on approach distance/speed — the
@@ -473,7 +486,16 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
 
         diveAttack.setPlayCondition(anim -> this.isDiving());
 
+        // Death variant selection (conditions are consulted only at the moment of death):
+        // grounded → one of the two ground variants at random; airborne → death_falling loops
+        // while the corpse drops (die() clears noGravity), then chains into hit_ground on landing.
+        deathGround.setPlayCondition(anim -> !this.isFlying());
+        deathGround2.setPlayCondition(anim -> !this.isFlying());
+        deathFalling.setPlayCondition(anim -> this.isFlying());
+
         this.animator.register(idleGround, walk, takeOff, idleFly, flySprint,
                 flySprintAngry, diveAttack, diveReturn, landing);
+        this.animator.registerDeath(deathGround, deathGround2);
+        this.animator.registerFallingDeath(deathFalling, hitGround);
     }
 }

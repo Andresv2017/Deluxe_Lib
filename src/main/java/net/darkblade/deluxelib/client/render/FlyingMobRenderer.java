@@ -5,7 +5,6 @@ import com.mojang.math.Axis;
 import net.darkblade.deluxelib.entity.AbstractFlyingEntity;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -20,10 +19,14 @@ import org.jetbrains.annotations.NotNull;
  * <p>Extend this instead of {@code MobRenderer} for any {@link AbstractFlyingEntity} (only
  * {@code getTextureLocation} is left to implement). If an axis looks inverted for a particular
  * rig, override {@link #setupRotations} and flip the sign.
+ *
+ * <p>Extends {@link CustomMobRenderer} so the vanilla 90° death-flip stays off: authored death
+ * variants (ground deaths, the falling→impact chain) own the corpse pose, and the flip would
+ * rotate the model sideways into the ground on top of them.
  */
 @OnlyIn(Dist.CLIENT)
 public abstract class FlyingMobRenderer<T extends AbstractFlyingEntity, M extends EntityModel<T>>
-        extends MobRenderer<T, M> {
+        extends CustomMobRenderer<T, M> {
 
     public FlyingMobRenderer(EntityRendererProvider.Context context, M model, float shadowRadius) {
         super(context, model, shadowRadius);
