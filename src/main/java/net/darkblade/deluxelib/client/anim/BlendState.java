@@ -69,9 +69,19 @@ public final class BlendState {
                 }
             }
 
-            long transitionMs = Math.max(
-                    resolveBlendOut(this.currentAnim, defaultDurationMs, animator),
-                    resolveBlendIn(newAnimName, defaultDurationMs, animator));
+            // Deliberately independent durations (fast-in/slow-out): the incoming clip ramps
+            // over its own blendInMs while the displaced one fades over its own blendOutMs.
+            // Excess weight (out > in, the follow-through case) is renormalized away by
+            // KeyframeBlender. The displaced clip is however SUSTAINED to at least blendInMs:
+            // if it expired first (out < in, e.g. a slow settle into a broad pose), the weight
+            // deficit would read as a mid-transition dip toward the model's rest pose. A layer
+            // going empty (newAnimName == null) has nothing to sustain for — there the deficit
+            // toward rest pose IS the fade-out.
+            long fadeOutMs = resolveBlendOut(this.currentAnim, defaultDurationMs, animator);
+            long blendInMs = resolveBlendIn(newAnimName, defaultDurationMs, animator);
+            if (newAnimName != null) {
+                fadeOutMs = Math.max(fadeOutMs, blendInMs);
+            }
 
             if (this.currentAnim != null) {
                 long frozenAccum = 0L;
@@ -80,11 +90,11 @@ public final class BlendState {
                 } catch (Exception ignored) {
                     // animation no longer registered — drop it silently, nothing to freeze
                 }
-                this.fading.add(0, new FadingLayer(this.currentAnim, frozenAccum, this.currentBlendProgress, transitionMs));
+                this.fading.add(0, new FadingLayer(this.currentAnim, frozenAccum, this.currentBlendProgress, fadeOutMs));
             }
 
             this.currentAnim = newAnimName;
-            this.currentBlendDurationMs = transitionMs;
+            this.currentBlendDurationMs = blendInMs;
             this.currentBlendProgress = isFirstEver ? 1.0F : (resumedWeight >= 0.0F ? 1.0F - resumedWeight : 0.0F);
         }
 

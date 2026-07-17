@@ -24,7 +24,11 @@ public class KeyframeBlender {
             return;
         }
         Map<String, Map<AnimationChannel.Target, Vector3f>> accumMap = new HashMap<>();
-        float invTotal = 1.0F / totalWeight;
+        // Only normalize DOWN. A deficit (total < 1) must stay a deficit: targets apply as
+        // additive offsets over the base pose, so partial weight is what makes a clip fade
+        // in from / out to the rest pose on a layer with nothing else playing. Scaling a
+        // lone 0.05-weight sample back up to 1.0 turns every such fade into a snap.
+        float invTotal = totalWeight > 1.0F ? 1.0F / totalWeight : 1.0F;
         for (AnimSample ins : instances) {
             processDefinition(ins, invTotal, accumMap);
         }
