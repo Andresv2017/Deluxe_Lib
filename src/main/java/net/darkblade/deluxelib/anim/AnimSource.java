@@ -28,4 +28,11 @@ public class AnimSource extends AnimationState {
         this.accumulatedTime = 0L;
         this.lastTime = 0L;
     }
+
+    /** Client-side visual clock seek — used when a blend resumes a looping clip out of its
+     * fading stack, so the cycle continues from the pose currently being shown instead of
+     * snapping to the (server-restarted) cycle start. */
+    public void seekTo(long accumulatedMs) {
+        this.accumulatedTime = accumulatedMs;
+    }
 }

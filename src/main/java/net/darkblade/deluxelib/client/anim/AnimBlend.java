@@ -4,6 +4,7 @@ import lombok.experimental.UtilityClass;
 import net.minecraft.client.animation.AnimationDefinition;
 import net.minecraft.client.animation.KeyframeAnimations;
 import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.util.Mth;
 import net.darkblade.deluxelib.DeluxeLib;
 import net.darkblade.deluxelib.anim.BaseAnimation;
 import net.darkblade.deluxelib.anim.Animation;
@@ -57,6 +58,10 @@ public final class AnimBlend {
     private static final class WalkBlendState {
         String lastAnim, prevAnim;
         float blend = 1.0F, lastAgeTicks = 0.0F;
+        /** Shared normalized stride phase [0,1) both gaits are sampled at — see phase-matching
+         * comment in {@link #applyWalk}. */
+        float phase = 0.0F;
+        long lastAccumMs = -1L;
     }
 
     public void applyWalk(@NotNull HierarchicalModel<?> model, @NotNull MobAnimator<?> animator, float limbSwing, float limbSwingAmount, float partialTick, long duration) {
@@ -68,33 +73,44 @@ public final class AnimBlend {
             state.lastAnim = curName;
             state.blend = 0.0F;
         }
-        float deltaTicks = currentAgeTicks - state.lastAgeTicks;
-        if (deltaTicks < 0) {
-            deltaTicks = 0;
-        }
+        float deltaTicks = Math.max(0.0F, currentAgeTicks - state.lastAgeTicks);
         state.lastAgeTicks = currentAgeTicks;
         if (state.blend < 1.0F) {
-            state.blend += (deltaTicks * 50.0F) / (float) duration;
-            if (state.blend > 1.0F) {
-                state.blend = 1.0F;
+            state.blend = Math.min(1.0F, state.blend + (deltaTicks * 50.0F) / (float) duration);
+        }
+        float eased = smoothstep(state.blend);
+        AnimationDefinition curDef = (AnimationDefinition) animator.getWalkDefinition(curName);
+        AnimationDefinition prevDef = (state.prevAnim != null && state.blend < 1.0F)
+                ? (AnimationDefinition) animator.getWalkDefinition(state.prevAnim) : null;
+
+        // Phase matching (sync markers): gaits with different cycle lengths are sampled at the
+        // same normalized stride phase, not the same accumulated time — same-time sampling puts
+        // each clip at a different beat of its stride and the crossfade averages mismatched foot
+        // placements ("rubber legs"). The phase advances by distance travelled over the blended
+        // cycle length, so cadence also morphs smoothly across the transition.
+        long rawAccumMs = (long) (limbSwing * 50.0F * animator.getWalkSpeedModifier());
+        float curLenMs = curDef != null ? curDef.lengthInSeconds() * 1000.0F : 0.0F;
+        float prevLenMs = prevDef != null ? prevDef.lengthInSeconds() * 1000.0F : curLenMs;
+        if (state.lastAccumMs < 0L) {
+            state.phase = curLenMs > 0.0F ? (rawAccumMs / curLenMs) % 1.0F : 0.0F;
+        } else {
+            float blendedLenMs = prevDef != null ? Mth.lerp(eased, prevLenMs, curLenMs) : curLenMs;
+            if (blendedLenMs > 0.0F) {
+                state.phase = (state.phase + Math.max(0L, rawAccumMs - state.lastAccumMs) / blendedLenMs) % 1.0F;
             }
         }
+        state.lastAccumMs = rawAccumMs;
+
         float walkWeight = Math.min(limbSwingAmount, 1.0F);
         if (walkWeight <= 0.001F) {
             state.prevAnim = null;
             return;
         }
-        long curAccum = (long) (limbSwing * 50.0F * animator.getWalkSpeedModifier());
-        float eased = smoothstep(state.blend);
-        if (state.prevAnim != null && state.blend < 1.0F) {
-            AnimationDefinition prevDef = (AnimationDefinition) animator.getWalkDefinition(state.prevAnim);
-            if (prevDef != null) {
-                KeyframeAnimations.animate(model, prevDef, curAccum, walkWeight * (1.0F - eased), WALK_CACHE);
-            }
+        if (prevDef != null) {
+            KeyframeAnimations.animate(model, prevDef, (long) (state.phase * prevLenMs), walkWeight * (1.0F - eased), WALK_CACHE);
         }
-        AnimationDefinition curDef = (AnimationDefinition) animator.getWalkDefinition(curName);
         if (curDef != null) {
-            KeyframeAnimations.animate(model, curDef, curAccum, state.prevAnim != null ? walkWeight * eased : walkWeight, WALK_CACHE);
+            KeyframeAnimations.animate(model, curDef, (long) (state.phase * curLenMs), prevDef != null ? walkWeight * eased : walkWeight, WALK_CACHE);
         }
         if (state.blend >= 1.0F) {
             state.prevAnim = null;

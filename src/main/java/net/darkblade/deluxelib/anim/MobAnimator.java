@@ -35,7 +35,7 @@ import java.util.function.BiConsumer;
 @FieldDefaults(level = AccessLevel.PUBLIC, makeFinal = true)
 @RequiredArgsConstructor
 public class MobAnimator<T extends LivingEntity> {
-    public static final boolean DEBUG = false;
+    public static final boolean DEBUG = true;
     public static final AnimSource EMPTY_SOURCE = new AnimSource(() -> null) {
         @Contract(pure = true)
         @Override

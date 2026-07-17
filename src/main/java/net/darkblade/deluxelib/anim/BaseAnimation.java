@@ -216,6 +216,11 @@ public abstract class BaseAnimation implements Animation {
         if (!this.playing) {
             return;
         }
+        if (MobAnimator.DEBUG && this.animator != null) {
+            LivingEntity e = this.animator.getEntity();
+            log.info("[DLXANIM] {} e{} t{} STOP  {} (at anim tick {})",
+                    e.level().isClientSide ? "C" : "S", e.getId(), e.tickCount, this.name, this.tick);
+        }
         this.playing = false;
         this.source().stop();
         // Arm the trailing immunity window as the animation ends, so it bridges into whatever plays
@@ -231,6 +236,11 @@ public abstract class BaseAnimation implements Animation {
     public void startInternal() {
         if (this.playing) {
             return;
+        }
+        if (MobAnimator.DEBUG && this.animator != null) {
+            LivingEntity e = this.animator.getEntity();
+            log.info("[DLXANIM] {} e{} t{} START {}",
+                    e.level().isClientSide ? "C" : "S", e.getId(), e.tickCount, this.name);
         }
         this.playing = true;
         this.ticksRemaining = this.getDuration();
