@@ -6,7 +6,9 @@
   "refmap": "deluxelib.refmap.json",
   "mixins": [],
   "client": [
-    "client.LivingEntityRendererMixin"
+    "client.HumanoidModelMixin",
+    "client.LivingEntityRendererMixin",
+    "client.RiderRotationsMixin"
   ],
   "injectors": {
     "defaultRequire": 1
