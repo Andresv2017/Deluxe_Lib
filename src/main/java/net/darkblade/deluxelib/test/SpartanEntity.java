@@ -29,6 +29,7 @@ import org.jetbrains.annotations.NotNull;
 public class SpartanEntity extends GuardingMeleeEntity {
 
     private final MobAnimator<SpartanEntity> animator;
+    private boolean nextAttackIsSlice = false;
 
     public SpartanEntity(EntityType<? extends SpartanEntity> type, Level level) {
         super(type, level);
@@ -54,10 +55,14 @@ public class SpartanEntity extends GuardingMeleeEntity {
                 .guardDistance(6.0F)
                 .guardDuration(40, 80)
                 .cooldown(10)
-                .attackAnimations("attack")
+                .attackAnimations("attack", "attack_slice")
                 .onAttack((enemy, animator) -> {
-                    animator.play(animator.getByName("attack"));
-                    return 10;
+                    // Damage lives in each attack's HitWindow (see registerAnimations) so it lands
+                    // on the impact frame — the goal only alternates and triggers the swing.
+                    boolean useSlice = this.nextAttackIsSlice;
+                    this.nextAttackIsSlice = !this.nextAttackIsSlice;
+                    animator.play(animator.getByName(useSlice ? "attack_slice" : "attack"));
+                    return useSlice ? 12 : 10;
                 });
         this.goalSelector.addGoal(1, this.guardGoal);
         this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
@@ -80,6 +85,7 @@ public class SpartanEntity extends GuardingMeleeEntity {
         AnimSource walkData       = new AnimSource(() -> SpartanAnimation.WALK);
         AnimSource runData        = new AnimSource(() -> SpartanAnimation.RUN);
         AnimSource attackData     = new AnimSource(() -> SpartanAnimation.ATTACK);
+        AnimSource attackSliceData = new AnimSource(() -> SpartanAnimation.ATTACK_SLICE);
         AnimSource guardData      = new AnimSource(() -> SpartanAnimation.GUARD);
         AnimSource guardLeftData  = new AnimSource(() -> SpartanAnimation.GUARD_LEFT);
         AnimSource guardRightData = new AnimSource(() -> SpartanAnimation.GUARD_RIGHT);
@@ -89,7 +95,12 @@ public class SpartanEntity extends GuardingMeleeEntity {
         StandardAnimation idle        = new StandardAnimation("idle",         idleData,        Loop.REPEATING, 0, 3, 2.0F);
         StandardAnimation walk        = new StandardAnimation("walk",         walkData,        Loop.REPEATING, 0, 2, 1.3514F);
         StandardAnimation run         = new StandardAnimation("run",          runData,         Loop.REPEATING, 0, 1, 0.5F);
-        StandardAnimation attack      = new StandardAnimation("attack",       attackData,      Loop.PLAY_ONCE,  0, 0, 0.5952F);
+        // Gameplay duration MUST match each clip's withLength (ATTACK=0.7606, ATTACK_SLICE=0.7936)
+        // — the same convention Athenian follows. If it's shorter, the animation is cut off before
+        // its recovery keyframes finish (the arm/shield settling back toward guard), and the blend
+        // into the guard pose starts from a mid-swing pose → looks abrupt.
+        StandardAnimation attack      = new StandardAnimation("attack",       attackData,      Loop.PLAY_ONCE,  0, 0, 0.7606F);
+        StandardAnimation attackSlice = new StandardAnimation("attack_slice", attackSliceData, Loop.PLAY_ONCE,  0, 0, 0.7936F);
         StandardAnimation guard       = new StandardAnimation("guard",        guardData,       Loop.REPEATING, 0, 0, 2.0F);
         StandardAnimation guardLeft   = new StandardAnimation("guard_left",   guardLeftData,   Loop.REPEATING, 0, 0, 2.0F);
         StandardAnimation guardRight  = new StandardAnimation("guard_right",  guardRightData,  Loop.REPEATING, 0, 0, 2.0F);
@@ -115,10 +126,15 @@ public class SpartanEntity extends GuardingMeleeEntity {
         attack.blendInMs(200).blendOutMs(300)
                 .blockAdditive()
                 .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
+        attackSlice.blendInMs(200).blendOutMs(300)
+                .blockAdditive()
+                .onFrame(3, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
 
         // Damage window: a frontal sector active over the impact ticks of the swing. Values are
         // a starting point — tune the tick range (5-7), reach and arc live with the hitbox debug
         // (/deluxelib debug hitboxes). Skips fellow guarding mobs so Spartans don't hit each other.
+        // attack_slice mirrors attack's damage/knockback/shape exactly — both swings hit equally
+        // hard, only the animation and timing differ.
         HitWindow.of(5, 7)
                 .shape(AttackShape.sector(2.2F, 120.0F))
                 .anchor(1.0F, 0.0F, 1.0F)
@@ -126,6 +142,14 @@ public class SpartanEntity extends GuardingMeleeEntity {
                 .knockback(0.5F)
                 .filter(t -> !(t instanceof GuardingMeleeEntity))
                 .applyTo(attack);
+
+        HitWindow.of(5, 7)
+                .shape(AttackShape.sector(2.2F, 120.0F))
+                .anchor(1.0F, 0.0F, 1.0F)
+                .damage(8.0F)
+                .knockback(0.5F)
+                .filter(t -> !(t instanceof GuardingMeleeEntity))
+                .applyTo(attackSlice);
 
         walk.setPlayCondition(anim ->
                 !this.isAggressive() &&
@@ -150,7 +174,7 @@ public class SpartanEntity extends GuardingMeleeEntity {
                         && this.guardGoal.getStrafeDirection() < 0
         );
 
-        this.animator.register(idle).register(walk).register(run).register(attack)
+        this.animator.register(idle).register(walk).register(run).register(attack).register(attackSlice)
                 .register(guard).register(guardLeft).register(guardRight)
                 .registerDeath(death, death2);
     }

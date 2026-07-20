@@ -298,78 +298,194 @@ public class SpartanAnimation {
 		))
 		.build();
 
-	public static final AnimationDefinition ATTACK = AnimationDefinition.Builder.withLength(0.5952F)
-		.addAnimation("waist", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-10.0F, 15.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.degreeVec(13.4936F, -21.9385F, -5.1231F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("head", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(7.5F, -15.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.2976F, KeyframeAnimations.degreeVec(-13.483F, 2.6498F, 2.5658F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.degreeVec(-4.8033F, 19.7112F, 4.5615F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.496F, KeyframeAnimations.degreeVec(18.1408F, 10.9224F, 2.4056F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("right_arm", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.0992F, KeyframeAnimations.degreeVec(-53.0729F, -0.3802F, 36.1357F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-188.5082F, 49.5505F, -65.2467F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.degreeVec(-28.2684F, -37.7612F, -26.565F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("right_arm", new AnimationChannel(AnimationChannel.Targets.POSITION, 
-			new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.posVec(-2.0F, 2.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.2976F, KeyframeAnimations.posVec(-1.13F, 1.13F, -3.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-31.2661F, 0.5446F, -17.9559F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.degreeVec(6.1574F, -19.4503F, -17.4967F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(21.8023F, -0.0068F, 4.8841F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3307F, KeyframeAnimations.degreeVec(15.5038F, -0.0113F, 8.1402F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.463F, KeyframeAnimations.degreeVec(-12.2481F, -0.0056F, 4.0701F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("left_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-10.36F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3307F, KeyframeAnimations.degreeVec(-10.36F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.463F, KeyframeAnimations.degreeVec(22.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("left_leg", new AnimationChannel(AnimationChannel.Targets.POSITION, 
-			new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.posVec(0.0F, 3.0F, -3.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3307F, KeyframeAnimations.posVec(0.0F, 0.0F, -1.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.463F, KeyframeAnimations.posVec(0.0F, 0.0F, 2.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("xifos", new AnimationChannel(AnimationChannel.Targets.ROTATION, 
-			new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.0992F, KeyframeAnimations.degreeVec(17.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-20.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.2976F, KeyframeAnimations.degreeVec(-0.9152F, 19.291F, -5.3814F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.degreeVec(15.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.496F, KeyframeAnimations.degreeVec(7.6801F, -12.3914F, -1.6575F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.5952F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.addAnimation("xifos", new AnimationChannel(AnimationChannel.Targets.SCALE, 
-			new Keyframe(0.1984F, KeyframeAnimations.scaleVec(1.0F, 1.0F, 1.0F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.2976F, KeyframeAnimations.scaleVec(1.0F, 2.4F, 1.3F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.3968F, KeyframeAnimations.scaleVec(1.0F, 1.8F, 1.5F), AnimationChannel.Interpolations.CATMULLROM),
-			new Keyframe(0.496F, KeyframeAnimations.scaleVec(1.0F, 1.0F, 1.0F), AnimationChannel.Interpolations.CATMULLROM)
-		))
-		.build();
+	public static final AnimationDefinition ATTACK = AnimationDefinition.Builder.withLength(0.7606F)
+			.addAnimation("waist", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2315F, KeyframeAnimations.degreeVec(13.2737F, 54.1489F, 5.3466F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3638F, KeyframeAnimations.degreeVec(18.3079F, -35.7785F, -3.0604F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.463F, KeyframeAnimations.degreeVec(21.0746F, -55.0714F, -1.4869F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.6283F, KeyframeAnimations.degreeVec(13.3188F, -28.4933F, -0.9208F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("waist", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2315F, KeyframeAnimations.posVec(0.0F, -1.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3638F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("head", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2315F, KeyframeAnimations.degreeVec(-8.6026F, -54.7561F, 5.8634F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3638F, KeyframeAnimations.degreeVec(-7.4231F, 32.0143F, -7.2533F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.463F, KeyframeAnimations.degreeVec(-23.4404F, 48.2377F, -20.9796F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_arm", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.0992F, KeyframeAnimations.degreeVec(-12.051F, 24.6137F, 30.5036F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-191.0719F, 42.3405F, -70.1453F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2646F, KeyframeAnimations.degreeVec(-110.8649F, 2.0485F, -67.295F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.degreeVec(-34.9618F, -14.2449F, -51.2293F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5622F, KeyframeAnimations.degreeVec(-34.466F, -48.225F, 25.7651F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_arm", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.0992F, KeyframeAnimations.posVec(-0.25F, -2.16F, 2.66F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.posVec(0.0F, -0.5F, 0.5F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2646F, KeyframeAnimations.posVec(-0.92F, -0.56F, -0.53F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.posVec(2.0F, -1.0F, -3.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5622F, KeyframeAnimations.posVec(1.04F, -2.34F, -0.73F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-73.4651F, -0.108F, -17.6098F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3638F, KeyframeAnimations.degreeVec(-42.4186F, -17.0422F, -16.6039F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5622F, KeyframeAnimations.degreeVec(-12.6736F, -13.0522F, -19.9324F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.posVec(1.0F, -3.0F, 4.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3638F, KeyframeAnimations.posVec(0.0F, -3.0F, 2.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5622F, KeyframeAnimations.posVec(-0.12F, -1.47F, 4.73F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.degreeVec(23.7876F, 18.4202F, 7.9293F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2646F, KeyframeAnimations.degreeVec(32.1206F, 12.1624F, 4.8894F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.degreeVec(-2.2398F, 3.2018F, 0.763F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.posVec(0.0F, 0.0F, 2.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2646F, KeyframeAnimations.posVec(0.0F, 2.0F, -3.13F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.posVec(0.0F, 0.0F, -4.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-5.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.degreeVec(28.0669F, -11.0687F, -5.8448F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_leg", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.posVec(0.0F, 0.0F, -3.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.posVec(0.0F, 0.0F, 3.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5291F, KeyframeAnimations.posVec(0.0F, 0.0F, 2.22F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.6283F, KeyframeAnimations.posVec(0.0F, 1.0F, 1.71F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("xifos", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1984F, KeyframeAnimations.degreeVec(-7.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.2646F, KeyframeAnimations.degreeVec(30.63F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3307F, KeyframeAnimations.degreeVec(17.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7606F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("xifos", new AnimationChannel(AnimationChannel.Targets.SCALE,
+					new Keyframe(0.2315F, KeyframeAnimations.scaleVec(1.0F, 1.0F, 1.0F), AnimationChannel.Interpolations.LINEAR),
+					new Keyframe(0.2976F, KeyframeAnimations.scaleVec(1.0F, 3.6F, 1.0F), AnimationChannel.Interpolations.LINEAR),
+					new Keyframe(0.3307F, KeyframeAnimations.scaleVec(1.0F, 1.0F, 1.0F), AnimationChannel.Interpolations.LINEAR)
+			))
+			.build();
+
+	public static final AnimationDefinition ATTACK_SLICE = AnimationDefinition.Builder.withLength(0.7936F)
+			.addAnimation("waist", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(7.0255F, -49.8796F, 4.8404F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3472F, KeyframeAnimations.degreeVec(19.4336F, -13.7903F, -2.0988F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.4216F, KeyframeAnimations.degreeVec(16.6104F, 16.0611F, 10.6718F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5208F, KeyframeAnimations.degreeVec(13.2562F, 28.6212F, 12.2733F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("waist", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.posVec(0.0F, -1.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.4712F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("head", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(-8.6014F, 32.0295F, -4.1218F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.4712F, KeyframeAnimations.degreeVec(-15.0905F, -21.371F, -8.6283F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_arm", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1736F, KeyframeAnimations.degreeVec(-149.0499F, -13.3499F, 54.326F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(-147.7659F, -1.0262F, 85.1377F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3224F, KeyframeAnimations.degreeVec(-46.4909F, 12.9155F, 87.1654F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.degreeVec(33.0979F, -4.305F, 68.325F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5456F, KeyframeAnimations.degreeVec(16.391F, 41.1571F, 38.7154F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_arm", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.1736F, KeyframeAnimations.posVec(4.0F, -3.0F, -3.75F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.posVec(0.0F, -2.0F, 2.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(27.1613F, -60.5932F, -38.9526F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.degreeVec(-93.3846F, 43.382F, -27.6341F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5704F, KeyframeAnimations.degreeVec(-71.5483F, 61.9223F, -25.3055F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.744F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_arm", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.posVec(-0.75F, -1.0F, 2.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.posVec(2.0F, -2.0F, -2.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5704F, KeyframeAnimations.posVec(1.22F, -1.0F, -2.37F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.744F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.degreeVec(30.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("right_leg", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.posVec(0.0F, 0.0F, -3.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.posVec(0.0F, 0.0F, 1.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5456F, KeyframeAnimations.posVec(0.0F, 0.0F, 3.08F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.6696F, KeyframeAnimations.posVec(0.0F, 2.0F, 1.86F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_leg", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(19.6802F, 4.5562F, -0.6412F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3472F, KeyframeAnimations.degreeVec(-6.9057F, 4.7249F, -0.6649F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.degreeVec(2.1802F, 4.5562F, -0.6412F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("left_leg", new AnimationChannel(AnimationChannel.Targets.POSITION,
+					new Keyframe(0.0F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.posVec(0.0F, 0.0F, 3.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3224F, KeyframeAnimations.posVec(0.0F, 3.0F, -0.31F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.posVec(0.0F, 0.0F, -4.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.7936F, KeyframeAnimations.posVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("xifos", new AnimationChannel(AnimationChannel.Targets.ROTATION,
+					new Keyframe(0.0F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.248F, KeyframeAnimations.degreeVec(37.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3224F, KeyframeAnimations.degreeVec(79.37F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.3968F, KeyframeAnimations.degreeVec(32.5F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.5456F, KeyframeAnimations.degreeVec(58.36F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM),
+					new Keyframe(0.744F, KeyframeAnimations.degreeVec(0.0F, 0.0F, 0.0F), AnimationChannel.Interpolations.CATMULLROM)
+			))
+			.addAnimation("xifos", new AnimationChannel(AnimationChannel.Targets.SCALE,
+					new Keyframe(0.2728F, KeyframeAnimations.scaleVec(1.0F, 1.0F, 1.0F), AnimationChannel.Interpolations.LINEAR),
+					new Keyframe(0.3224F, KeyframeAnimations.scaleVec(1.0F, 11.1F, 1.0F), AnimationChannel.Interpolations.LINEAR),
+					new Keyframe(0.3472F, KeyframeAnimations.scaleVec(1.0F, 1.0F, 1.0F), AnimationChannel.Interpolations.LINEAR)
+			))
+			.build();
 
 	public static final AnimationDefinition GUARD = AnimationDefinition.Builder.withLength(2.0F).looping()
 		.addAnimation("waist", new AnimationChannel(AnimationChannel.Targets.POSITION, 
