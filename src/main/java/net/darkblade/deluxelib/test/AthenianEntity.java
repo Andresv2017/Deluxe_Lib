@@ -95,8 +95,11 @@ public class AthenianEntity extends GuardingMeleeEntity {
         StandardAnimation idle        = new StandardAnimation("idle",         idleData,        Loop.REPEATING, 0, 3, 2.0F);
         StandardAnimation walk        = new StandardAnimation("walk",         walkData,        Loop.REPEATING, 0, 2, 1.3514F);
         StandardAnimation run         = new StandardAnimation("run",          runData,         Loop.REPEATING, 0, 1, 0.5F);
-        StandardAnimation attack      = new StandardAnimation("attack",       attackData,      Loop.PLAY_ONCE,  0, 0, 0.7F);
-        StandardAnimation attackSlice = new StandardAnimation("attack_slice", attackSliceData, Loop.PLAY_ONCE,  0, 0, 0.95F);
+        // Gameplay duration matches each clip's withLength (ATTACK=0.8125, ATTACK_SLICE=0.7936) so
+        // the swing plays its full recovery back to rest before blending to guard — a shorter
+        // duration cuts off the settle and the guard blend starts from a mid-swing pose (abrupt).
+        StandardAnimation attack      = new StandardAnimation("attack",       attackData,      Loop.PLAY_ONCE,  0, 0, 0.8125F);
+        StandardAnimation attackSlice = new StandardAnimation("attack_slice", attackSliceData, Loop.PLAY_ONCE,  0, 0, 0.7936F);
         StandardAnimation guard       = new StandardAnimation("guard",        guardData,       Loop.REPEATING, 0, 0, 2.0F);
         StandardAnimation guardLeft   = new StandardAnimation("guard_left",   guardLeftData,   Loop.REPEATING, 0, 0, 2.0F);
         StandardAnimation guardRight  = new StandardAnimation("guard_right",  guardRightData,  Loop.REPEATING, 0, 0, 2.0F);
@@ -143,10 +146,16 @@ public class AthenianEntity extends GuardingMeleeEntity {
         // attack_slice = horizontal sweep: a narrow SECTOR (the blade) that TRAVELS across the
         // arc (sweepAngle) — left side is hit before right, matching the visible edge. Flip the
         // sweepAngle sign if the debug shows it sweeping the wrong way.
-        HitWindow.of(5, 11)
-                .shape(AttackShape.sector(3.0F, 40.0F))
+        // attack_slice = diagonal downward cut. The melee test is top-down — Sector.contains ignores
+        // height — so only the blade's HORIZONTAL travel matters. The visible cut is the spear
+        // scale-pop at tick ~6 through the arm reaching front at tick ~8, so the window is tight
+        // (6–9) and the sweep tracks that arc, instead of the old -70→+70 spread over 5–11 that
+        // kept slicing through the recovery. The blade travels left→right: wound-up left (+65°) to
+        // just past front on the right (-35°).
+        HitWindow.of(6, 9)
+                .shape(AttackShape.sector(3.0F, 45.0F))
                 .anchor(0.8F, 0.0F, 1.3F)
-                .sweepAngle(-70.0F, 70.0F)          // blade travels right → left (matches the anim)
+                .sweepAngle(75.0F, -75.0F)          // blade travels left → right
                 .damage(6.0F)
                 .knockback(0.6F)
                 .filter(t -> !(t instanceof GuardingMeleeEntity))
