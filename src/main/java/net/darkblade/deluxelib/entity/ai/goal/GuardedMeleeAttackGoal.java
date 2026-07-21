@@ -177,6 +177,19 @@ public class GuardedMeleeAttackGoal extends Goal {
             return;
         }
 
+        // Stance broken (poise/guard break): freeze in place but HOLD the guard phase, so guard is
+        // armed the whole time. The stagger clip chains straight back into the guard cycle via its
+        // nextAnimation the instant it ends — no CHASE beat, no gap where the shield drops to rest
+        // and raises a second time. Skips the raise-guard beat so recovery is a clean continuation.
+        if (this.animatable.animator().isStaggering()) {
+            this.phase = Phase.GUARD;
+            this.guardElapsedTicks = RAISE_GUARD_TICKS;
+            this.guardTicksRemaining = Math.max(this.guardTicksRemaining, RAISE_GUARD_TICKS + 10);
+            this.mob.getNavigation().stop();
+            this.moveControl().setStrafeFacing(target);
+            return;
+        }
+
         this.mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
         if (this.phase == Phase.GUARD) {
             this.moveControl().faceTarget(target);

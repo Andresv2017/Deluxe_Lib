@@ -72,6 +72,18 @@ public class MobAnimator<T extends LivingEntity> {
      * holds the corpse exactly as long as the animation that is actually playing. */
     @NonFinal
     @Nullable String currentDeathAnimation = null;
+    /** Names of the stagger variants registered via {@link #registerStagger}; one is picked at
+     * random when poise breaks. */
+    List<String> staggerAnimations = new ArrayList<>();
+    /** Absolute tick until which the entity is staggered (stance broken, vulnerable). 0 = not
+     * staggered. Driven by the chosen stagger animation's duration. See {@link #isStaggering()}. */
+    @NonFinal
+    @Getter
+    int staggeredUntilTick = 0;
+    /** A poise break that arrived under hyper-armor, waiting for the committed action to end before
+     * the stagger actually fires. See {@link #requestStagger()} / {@link #tickStagger()}. */
+    @NonFinal
+    boolean pendingStagger = false;
     /** Safety cap on the falling stage of a {@link #registerFallingDeath} chain: if the corpse
      * never registers a landing (falling into the void, unloaded terrain), the impact stage is
      * forced once {@code deathTime} reaches this. */
@@ -153,6 +165,29 @@ public class MobAnimator<T extends LivingEntity> {
         }
         this.fallingDeathAnimation = fall.getName();
         this.fallingImpactAnimation = impact.getName();
+        return this;
+    }
+
+    /**
+     * Register one or more animations as stagger (stance-break) variants. When poise breaks
+     * ({@link #requestStagger()}), one whose play condition holds is picked at random and played;
+     * the entity is {@linkplain #isStaggering() staggered} for that animation's duration. Like death
+     * variants they're made non-self-interrupting so a play-condition flip mid-stagger can't cut
+     * them short.
+     *
+     * <p>Register at the layer's top priority so a break wins over attacks/guard/locomotion, and
+     * configure {@code blockAdditive()} on the animations (a staggered mob shouldn't keep tracking
+     * with the look-at layer). Damage immunity is NOT tagged — the whole point is the mob is open.
+     */
+    @Contract("_ -> this")
+    public @NotNull MobAnimator<T> registerStagger(Animation @NotNull ... anims) {
+        this.register(anims);
+        for (Animation anim : anims) {
+            this.staggerAnimations.add(anim.getName());
+            if (anim instanceof BaseAnimation base) {
+                base.setCanInterrupt(false);
+            }
+        }
         return this;
     }
 
@@ -327,6 +362,81 @@ public class MobAnimator<T extends LivingEntity> {
             }
         }
         return this.entity.tickCount < this.invulnerableUntilTick;
+    }
+
+    /** True while any currently-playing animation confers hyper-armor (a committed attack). A poise
+     * break arriving now is deferred rather than interrupting the swing. */
+    public boolean isHyperArmorActive() {
+        for (BlendLayer layer : this.layers.values()) {
+            for (Animation anim : layer.anims.values()) {
+                if (anim.isPlaying() && anim instanceof BaseAnimation base && base.isHyperArmor()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** True while the entity is inside its stagger window (stance broken, open to punishment). */
+    public boolean isStaggering() {
+        return this.entity.tickCount < this.staggeredUntilTick;
+    }
+
+    /**
+     * Server-side: a poise break happened. If a hyper-armor action (an attack) is mid-play the
+     * stagger is queued and fired the moment it clears (see {@link #tickStagger()}); otherwise it
+     * starts immediately. Returns {@code true} only if a stagger actually started this call (so the
+     * caller can fire start feedback), {@code false} if deferred, on the client, or no variants.
+     */
+    public boolean requestStagger() {
+        if (this.entity.level().isClientSide || this.staggerAnimations.isEmpty()) {
+            return false;
+        }
+        if (this.isHyperArmorActive()) {
+            this.pendingStagger = true;
+            return false;
+        }
+        return this.startStagger();
+    }
+
+    /** Server-side per-tick upkeep: fire a stagger that was deferred by hyper-armor once the
+     * committed action has ended. Returns {@code true} if it started one this tick. */
+    public boolean tickStagger() {
+        // A killing blow can land while a stagger is pending (deferred by hyper-armor). Once the
+        // entity is dying, drop the pending stagger so it can't fire on top of the death animation.
+        if (this.entity.isDeadOrDying()) {
+            this.pendingStagger = false;
+            return false;
+        }
+        if (!this.entity.level().isClientSide && this.pendingStagger && !this.isHyperArmorActive()) {
+            return this.startStagger();
+        }
+        return false;
+    }
+
+    /** Picks a random eligible stagger variant, plays it, and opens the stagger window for its
+     * duration. Returns {@code true} if one started. Server-side; clients receive it through the
+     * normal animation sync. */
+    public boolean startStagger() {
+        if (this.staggerAnimations.isEmpty() || this.entity.level().isClientSide) {
+            return false;
+        }
+        this.pendingStagger = false;
+        List<String> eligible = new ArrayList<>(this.staggerAnimations.size());
+        for (String name : this.staggerAnimations) {
+            if (this.getByName(name).canPlay()) {
+                eligible.add(name);
+            }
+        }
+        if (eligible.isEmpty()) {
+            return false;
+        }
+        String name = eligible.get(this.entity.getRandom().nextInt(eligible.size()));
+        Animation anim = this.getByName(name);
+        int duration = anim instanceof BaseAnimation base ? base.getDuration() : 30;
+        this.staggeredUntilTick = this.entity.tickCount + duration;
+        this.play(anim);
+        return true;
     }
 
     public boolean play(@NotNull Animation animation) {

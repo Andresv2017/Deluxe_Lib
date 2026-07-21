@@ -41,7 +41,7 @@ public class SpartanEntity extends GuardingMeleeEntity {
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
-                .add(Attributes.MAX_HEALTH, 30.0)
+                .add(Attributes.MAX_HEALTH, 40.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.22)
                 .add(Attributes.ATTACK_DAMAGE, 8.0)
                 .add(Attributes.ARMOR, 4.0);
@@ -79,6 +79,18 @@ public class SpartanEntity extends GuardingMeleeEntity {
         return this.animator;
     }
 
+    // --- Poise / guard-break tuning (Spartan guards a touch tougher than the Athenian) ---
+    @Override
+    public float maxPoise() {
+        return 22.0F;
+    }
+
+    /** Punish window: a staggered Spartan takes 50% more damage until it recovers. */
+    @Override
+    public float staggeredDamageMultiplier() {
+        return 1.5F;
+    }
+
     @Override
     public void registerAnimations() {
         AnimSource idleData       = new AnimSource(() -> SpartanAnimation.IDLE);
@@ -91,6 +103,8 @@ public class SpartanEntity extends GuardingMeleeEntity {
         AnimSource guardRightData = new AnimSource(() -> SpartanAnimation.GUARD_RIGHT);
         AnimSource deathData      = new AnimSource(() -> SpartanAnimation.DEATH);
         AnimSource death2Data     = new AnimSource(() -> SpartanAnimation.DEATH2);
+        AnimSource guardBreakData  = new AnimSource(() -> SpartanAnimation.GUARD_BREAK);
+        AnimSource guardBreak2Data = new AnimSource(() -> SpartanAnimation.GUARD_BREAK2);
 
         StandardAnimation idle        = new StandardAnimation("idle",         idleData,        Loop.REPEATING, 0, 3, 2.0F);
         StandardAnimation walk        = new StandardAnimation("walk",         walkData,        Loop.REPEATING, 0, 2, 1.3514F);
@@ -106,6 +120,9 @@ public class SpartanEntity extends GuardingMeleeEntity {
         StandardAnimation guardRight  = new StandardAnimation("guard_right",  guardRightData,  Loop.REPEATING, 0, 0, 2.0F);
         StandardAnimation death       = new StandardAnimation("death",        deathData,       Loop.PLAY_ONCE,  0, 0, 2.0F);
         StandardAnimation death2      = new StandardAnimation("death2",       death2Data,      Loop.PLAY_ONCE,  0, 0, 2.0F);
+        // Stagger variants: gameplay duration = each clip's withLength (that IS the stun length).
+        StandardAnimation guardBreak  = new StandardAnimation("guard_break",  guardBreakData,  Loop.PLAY_ONCE,  0, 0, 1.5F);
+        StandardAnimation guardBreak2 = new StandardAnimation("guard_break2", guardBreak2Data, Loop.PLAY_ONCE,  0, 0, 2.0F);
 
         // Per-animation blend tuning, matching Athenian: responsive locomotion swaps, attacks
         // that commit fast (200ms in) and settle slow out of the swing (300ms out).
@@ -115,6 +132,10 @@ public class SpartanEntity extends GuardingMeleeEntity {
         // blockAdditive: a corpse must not keep tracking the player with the look-at layer.
         death.blendInMs(150).blockAdditive();
         death2.blendInMs(150).blockAdditive();
+        // Stagger: NOT invulnerable (it's the opening), blockAdditive, and chain straight into the
+        // guard cycle when it ends so the shield doesn't drop to rest and re-raise (double-raise fix).
+        guardBreak.blendInMs(120).blendOutMs(200).blockAdditive().setNextAnimation("guard");
+        guardBreak2.blendInMs(120).blendOutMs(200).blockAdditive().setNextAnimation("guard");
 
         // Shield blocks while guarding. Spartan's attack doesn't recover into the guard pose (its
         // shield stays down through the swing), so only the guard cycle grants immunity — no
@@ -123,11 +144,15 @@ public class SpartanEntity extends GuardingMeleeEntity {
         guardLeft.invulnerable();
         guardRight.invulnerable();
 
+        // hyperArmor: a poise break mid-swing is deferred until the swing finishes (the attack lands,
+        // THEN the Spartan staggers) instead of cutting the animation in half.
         attack.blendInMs(200).blendOutMs(300)
                 .blockAdditive()
+                .hyperArmor()
                 .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
         attackSlice.blendInMs(200).blendOutMs(300)
                 .blockAdditive()
+                .hyperArmor()
                 .onFrame(3, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
 
         // Damage window: a frontal sector active over the impact ticks of the swing. Values are
@@ -176,6 +201,7 @@ public class SpartanEntity extends GuardingMeleeEntity {
 
         this.animator.register(idle).register(walk).register(run).register(attack).register(attackSlice)
                 .register(guard).register(guardLeft).register(guardRight)
+                .registerStagger(guardBreak, guardBreak2)
                 .registerDeath(death, death2);
     }
 }

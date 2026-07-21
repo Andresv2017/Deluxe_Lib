@@ -42,6 +42,9 @@ public final class HitWindow {
 
     private float damage = 4.0F;
     private float knockback = 0.4F;
+    /** Explicit poise damage dealt to {@link Staggerable} targets. -1 = unset → the hit falls back
+     * to the {@link net.darkblade.deluxelib.combat.WeaponPoise} weapon-based value. */
+    private float poiseDamage = -1.0F;
     private Predicate<LivingEntity> targetFilter = t -> true;
     private BiConsumer<LivingEntity, LivingEntity> onHit = (attacker, target) -> {};
 
@@ -90,6 +93,10 @@ public final class HitWindow {
 
     public @NotNull HitWindow knockback(float strength) { this.knockback = strength; return this; }
 
+    /** Explicit poise damage this hit deals to {@link Staggerable} targets (mob-vs-mob stance
+     * pressure), overriding the target's proportional fallback for this hit. */
+    public @NotNull HitWindow poiseDamage(float amount) { this.poiseDamage = amount; return this; }
+
     public @NotNull HitWindow filter(@NotNull Predicate<LivingEntity> f) { this.targetFilter = f; return this; }
 
     public @NotNull HitWindow onHit(@NotNull BiConsumer<LivingEntity, LivingEntity> action) {
@@ -132,7 +139,17 @@ public final class HitWindow {
 
         for (LivingEntity target : hits) {
             if (!this.hitThisSwing.add(target.getId())) continue; // already hit by this swing
+            // Hybrid poise: stage the explicit value so the target's damage handler uses it instead
+            // of the proportional fallback, then clear it in case the hit was blocked/cancelled
+            // (no damage event) so it can't leak onto a later hit.
+            Staggerable staggerable = (this.poiseDamage >= 0.0F && target instanceof Staggerable s) ? s : null;
+            if (staggerable != null) {
+                staggerable.poise().stagePoise(this.poiseDamage);
+            }
             target.hurt(attacker.damageSources().mobAttack(attacker), this.damage);
+            if (staggerable != null) {
+                staggerable.poise().clearStagedPoise();
+            }
             applyDirectionalKnockback(attacker, target);
             this.onHit.accept(attacker, target);
         }

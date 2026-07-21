@@ -42,6 +42,10 @@ public abstract class BaseAnimation implements Animation {
     final Loop loop;
     boolean canInterrupt = true;
     boolean blocksAdditive = false;
+    /** When true, this animation confers hyper-armor: a poise break that lands while it plays is
+     * deferred until it finishes instead of interrupting it (a committed attack swing isn't cut
+     * mid-motion). Queried by {@link MobAnimator#isHyperArmorActive()}. */
+    boolean hyperArmor = false;
     /** Per-animation blend duration override, in ms, for entering/leaving this animation.
      * -1 (default) means "use the KeyframeBlend layer's configured duration". */
     @Setter(AccessLevel.NONE)
@@ -95,6 +99,12 @@ public abstract class BaseAnimation implements Animation {
 
     public @NotNull BaseAnimation blockAdditive() {
         this.blocksAdditive = true;
+        return this;
+    }
+
+    /** @see #hyperArmor */
+    public @NotNull BaseAnimation hyperArmor() {
+        this.hyperArmor = true;
         return this;
     }
 

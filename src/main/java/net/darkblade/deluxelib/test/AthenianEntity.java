@@ -42,7 +42,7 @@ public class AthenianEntity extends GuardingMeleeEntity {
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
-            .add(Attributes.MAX_HEALTH, 30.0)
+            .add(Attributes.MAX_HEALTH, 40.0)
             .add(Attributes.MOVEMENT_SPEED, 0.22)
             .add(Attributes.ATTACK_DAMAGE, 5.0)
             .add(Attributes.ARMOR, 4.0);
@@ -51,6 +51,9 @@ public class AthenianEntity extends GuardingMeleeEntity {
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
+        // Note: no StaggerGoal here — the guard goal freezes itself while staggered (holding the
+        // guard phase) so recovery flows straight back into the guard cycle. StaggerGoal stays for
+        // future non-guarding staggerable mobs.
         this.guardGoal = new GuardedMeleeAttackGoal(this, 1.8)
             .reach(3.0F)
             .guardDistance(6.0F)
@@ -79,6 +82,18 @@ public class AthenianEntity extends GuardingMeleeEntity {
         return this.animator;
     }
 
+    // --- Poise / guard-break tuning ---
+    @Override
+    public float maxPoise() {
+        return 20.0F;
+    }
+
+    /** Punish window: a staggered Athenian takes 50% more damage until it recovers. */
+    @Override
+    public float staggeredDamageMultiplier() {
+        return 1.5F;
+    }
+
     @Override
     public void registerAnimations() {
         AnimSource idleData       = new AnimSource(() -> AthenianAnimation.IDLE);
@@ -91,6 +106,8 @@ public class AthenianEntity extends GuardingMeleeEntity {
         AnimSource guardRightData = new AnimSource(() -> AthenianAnimation.GUARD_RIGHT);
         AnimSource deathData      = new AnimSource(() -> AthenianAnimation.DEATH);
         AnimSource death2Data     = new AnimSource(() -> AthenianAnimation.DEATH2);
+        AnimSource guardBreakData  = new AnimSource(() -> AthenianAnimation.GUARD_BREAK);
+        AnimSource guardBreak2Data = new AnimSource(() -> AthenianAnimation.GUARD_BREAK2);
 
         StandardAnimation idle        = new StandardAnimation("idle",         idleData,        Loop.REPEATING, 0, 3, 2.0F);
         StandardAnimation walk        = new StandardAnimation("walk",         walkData,        Loop.REPEATING, 0, 2, 1.3514F);
@@ -105,6 +122,10 @@ public class AthenianEntity extends GuardingMeleeEntity {
         StandardAnimation guardRight  = new StandardAnimation("guard_right",  guardRightData,  Loop.REPEATING, 0, 0, 2.0F);
         StandardAnimation death       = new StandardAnimation("death",        deathData,       Loop.PLAY_ONCE,  0, 0, 2.1667F);
         StandardAnimation death2      = new StandardAnimation("death2",       death2Data,      Loop.PLAY_ONCE,  0, 0, 2.0F);
+        // Stagger variants: gameplay duration matches each clip's withLength — that duration IS the
+        // stun length (animator.isStaggering()). PLAY_ONCE like attacks/deaths.
+        StandardAnimation guardBreak  = new StandardAnimation("guard_break",  guardBreakData,  Loop.PLAY_ONCE,  0, 0, 1.5F);
+        StandardAnimation guardBreak2 = new StandardAnimation("guard_break2", guardBreak2Data, Loop.PLAY_ONCE,  0, 0, 2.0F);
 
         idle.blendInMs(150).blendOutMs(150);
         walk.blendInMs(150).blendOutMs(150);
@@ -112,6 +133,12 @@ public class AthenianEntity extends GuardingMeleeEntity {
         // blockAdditive: a corpse must not keep tracking the player with the look-at layer.
         death.blendInMs(150).blockAdditive();
         death2.blendInMs(150).blockAdditive();
+        // Stagger: blockAdditive so the broken mob doesn't keep look-at tracking; NOT invulnerable —
+        // the whole point is it's open. Quick blend-in to snap into the flinch. nextAnimation "guard"
+        // chains straight into the guard cycle when the stagger ends (the goal keeps guard armed
+        // through the stagger) so the shield doesn't drop to rest and re-raise a second time.
+        guardBreak.blendInMs(120).blendOutMs(200).blockAdditive().setNextAnimation("guard");
+        guardBreak2.blendInMs(120).blendOutMs(200).blockAdditive().setNextAnimation("guard");
 
         // Shield blocks whenever it's animated up: the whole guard cycle, plus the tail of an
         // attack where the shield has already swung into the guard position. The trail bridges the
@@ -121,13 +148,17 @@ public class AthenianEntity extends GuardingMeleeEntity {
         guardLeft.invulnerable();
         guardRight.invulnerable();
 
+        // hyperArmor: a poise break landing mid-swing is deferred until the swing ends, so a
+        // committed attack isn't cut in half — it lands, THEN the mob staggers.
         attack.blendInMs(200).blendOutMs(300)
                 .invulnerableLastTicks(6).invulnerableTrailTicks(2)
                 .blockAdditive()
+                .hyperArmor()
                 .onFrame(2, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
         attackSlice.blendInMs(200).blendOutMs(300)
                 .invulnerableLastTicks(6).invulnerableTrailTicks(2)
                 .blockAdditive()
+                .hyperArmor()
                 .onFrame(4, e -> e.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 1.0f));
 
         // attack = long thrust: a thin CAPSULE (the spear) whose spearhead segment travels
@@ -191,6 +222,7 @@ public class AthenianEntity extends GuardingMeleeEntity {
 
         this.animator.register(idle).register(walk).register(run).register(attack).register(attackSlice)
                      .register(guard).register(guardLeft).register(guardRight)
+                     .registerStagger(guardBreak, guardBreak2)
                      .registerDeath(death, death2);
     }
 }

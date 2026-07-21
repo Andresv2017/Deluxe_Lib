@@ -10,8 +10,9 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Registers {@code /deluxelib debug hitboxes} — a hot toggle for the particle visualisation of
- * every active attack hitbox. The tool the hit windows are tuned with (shape, anchor, sweep,
- * tick range). Requires op (permission level 2).
+ * every active attack hitbox (the tool hit windows are tuned with) — and {@code /deluxelib debug
+ * poise}, a hot toggle for a live poise bar floating over every {@link Staggerable} mob's head.
+ * Requires op (permission level 2).
  */
 @Mod.EventBusSubscriber(modid = DeluxeLib.ID)
 public final class AttackDebugCommand {
@@ -28,6 +29,13 @@ public final class AttackDebugCommand {
                                     AttackHitbox.toggleDebug();
                                     ctx.getSource().sendSuccess(() -> Component.literal(
                                             "Hitbox debug: " + (AttackHitbox.isDebugEnabled() ? "ON" : "OFF")), true);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("poise")
+                                .executes(ctx -> {
+                                    PoiseEvents.toggleDebugBars();
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "Poise bars: " + (PoiseEvents.isDebugBars() ? "ON" : "OFF")), true);
                                     return 1;
                                 }))));
     }
