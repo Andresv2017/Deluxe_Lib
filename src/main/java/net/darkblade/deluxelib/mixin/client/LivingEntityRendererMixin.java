@@ -39,11 +39,14 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
     }
 
     // require = 0: this is a purely cosmetic fix (suppresses the vanilla red/white death-flash
-    // tint during authored death animations). Observed to fail to resolve in some multi-mod dev
+    // tint during authored death animations). Observed to fail to resolve in some multi-mod
     // environments (target lookup via refmap comes back empty) despite working fine when
-    // DeluxeLib is the only loaded mod — root cause not yet understood. Soft-failing here means
-    // that, in whichever environment this doesn't apply, mobs just get vanilla's default death
-    // flash back instead of crashing the game.
+    // DeluxeLib is the only loaded mod. Root cause confirmed via HumanoidModelMixin/
+    // RiderRotationsMixin crashing the same way in the wild: mods that heavily rewrite entity
+    // model/rendering (e.g. Entity Model Features) can make injection points into these render
+    // classes unresolvable while they're active. Soft-failing here means that, in whichever
+    // environment this doesn't apply, mobs just get vanilla's default death flash back instead
+    // of crashing the game.
     @Inject(method = "getOverlayCoords", at = @At("HEAD"), cancellable = true, require = 0)
     private static void deluxelib$stripDeathOverlay(LivingEntity entity, float whiteOverlayProgress,
                                                       CallbackInfoReturnable<Integer> cir) {

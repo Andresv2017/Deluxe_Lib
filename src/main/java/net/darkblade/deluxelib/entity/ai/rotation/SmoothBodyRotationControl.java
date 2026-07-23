@@ -3,6 +3,7 @@ package net.darkblade.deluxelib.entity.ai.rotation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * Smooth, damped body rotation. Prevents instant snapping when mobs change direction.
@@ -25,6 +26,18 @@ public class SmoothBodyRotationControl<E extends Mob> extends BodyRotationContro
 
     @Override
     public void clientTick() {
+        // Steered ride: while a player controls this mount its yRot is driven straight from the
+        // rider's view every tick, so the rendered body must track that with NO damping. Any lag
+        // here opens a growing head-to-body gap, and vanilla clamps a rider's head to ±85° of the
+        // mount's yBodyRot (LivingEntityRenderer) — so the lagged body makes the RIDER's head
+        // saturate at the clamp and snap back as the body catches up (the "head blip"). Lock body
+        // and head straight to yRot and skip the smoothing. (A riderless mount, or an untamed one
+        // being ridden without control, has no controlling passenger and keeps the smooth follow.)
+        if (entity.isVehicle() && entity.getControllingPassenger() instanceof Player) {
+            entity.yBodyRot = entity.getYRot();
+            entity.yHeadRot = entity.getYRot();
+            return;
+        }
         if (isMoving()) {
             entity.yBodyRot = follow(entity.yBodyRot, entity.getYRot(),
                     Mth.wrapDegrees(entity.getYRot() - entity.yRotO), bodyLagMoving);

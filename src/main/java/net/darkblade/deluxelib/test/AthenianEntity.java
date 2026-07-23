@@ -183,7 +183,7 @@ public class AthenianEntity extends GuardingMeleeEntity {
         // (6–9) and the sweep tracks that arc, instead of the old -70→+70 spread over 5–11 that
         // kept slicing through the recovery. The blade travels left→right: wound-up left (+65°) to
         // just past front on the right (-35°).
-        HitWindow.of(6, 9)
+        HitWindow.of(7, 10)
                 .shape(AttackShape.sector(3.0F, 45.0F))
                 .anchor(0.8F, 0.0F, 1.3F)
                 .sweepAngle(75.0F, -75.0F)          // blade travels left → right

@@ -35,13 +35,21 @@ public abstract class RiderRotationsMixin<T extends LivingEntity, M extends Enti
         super(context);
     }
 
-    // remap = false: the refmap tries to translate "setupRotations" to its SRG name (m_7523_) and
-    // search for THAT instead, but once this mixin loads from a dependency jar in another project's
-    // dev environment, that translated name doesn't match anything (Forge always presents official/
-    // Mojang names to mods, dev or not) and the injection fails outright — this is the same class of
-    // bug LivingEntityRendererMixin works around with require = 0. Matching the literal name directly
-    // sidesteps the broken translation instead of just tolerating its failure.
-    @Inject(method = "setupRotations", at = @At("HEAD"), cancellable = true, remap = false)
+    // remap defaults to true (do NOT set it false): the refmap bakes setupRotations -> its SRG name
+    // (m_7523_), which resolves natively in production and is translated back to Mojang names in a
+    // consuming project's dev environment via `mixin.env.remapRefMap=true` +
+    // `mixin.env.refMapRemappingFile` (createSrgToMcp output) on BOTH its client and server run
+    // configs. remap=false matched the literal "setupRotations" in dev but silently no-op'd in
+    // production, so rider rotation overrides never applied outside dev — same failure as
+    // HumanoidModelMixin.
+    //
+    // require = 0: separate concern from remap — mods that heavily rewrite entity model/rendering
+    // (e.g. Entity Model Features) can make this injection point unresolvable in their presence,
+    // confirmed in the wild as a hard crash (InvalidInjectionException: could not find any targets
+    // matching 'setupRotations') that took down the whole game over a cosmetic feature. Soft-failing
+    // means rider rotation overrides just don't apply for affected players instead of the game
+    // refusing to start.
+    @Inject(method = "setupRotations", at = @At("HEAD"), cancellable = true, require = 0)
     private void deluxelib$onSetupRotations(@NotNull T entity, @NotNull PoseStack poseStack, float ageInTicks,
                                              float rotationYaw, float partialTicks, @NotNull CallbackInfo ci) {
         RiderRotationEvent<T> event = new RiderRotationEvent<>(entity, this.getModel(), poseStack);

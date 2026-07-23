@@ -28,16 +28,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>{@code priority = 1100} (above the Mixin default of 1000) so this runs after any other mod's
  * plain {@code TAIL} injection into the same method, keeping the rider pose as the final word.
+ *
+ * <p>{@code require = 0}: mods that heavily rewrite entity model loading (e.g. Entity Model
+ * Features) can make this injection point unresolvable in their presence — seen in the wild as a
+ * hard crash ({@code InvalidInjectionException: ... could not find any targets matching
+ * 'setupAnim(...)'}) that took down the whole game over what's ultimately a cosmetic feature.
+ * Missing the injection now just means rider pose overrides silently don't apply for affected
+ * players, instead of the game refusing to start.
  */
 @OnlyIn(Dist.CLIENT)
 @Mixin(value = HumanoidModel.class, priority = 1100)
 public abstract class HumanoidModelMixin<T extends LivingEntity> {
 
-    // remap = false: refmap-based SRG translation of the target name breaks when this mixin is
-    // loaded from a dependency jar into another project's dev environment. Forge always presents
-    // official/Mojang method names to mods, so matching the literal name is correct and robust.
+    // remap defaults to true (do NOT set it false): at build time the annotation processor bakes a
+    // refmap entry setupAnim -> its SRG name (m_6973_). In production Minecraft's methods ARE the SRG
+    // names, so the injection resolves natively. In another project's dev environment the SRG refmap
+    // is translated back to Mojang names by the Mixin service — but ONLY if that consuming project
+    // enables it on its run configs: `mixin.env.remapRefMap=true` + `mixin.env.refMapRemappingFile`
+    // pointing at its createSrgToMcp output (needed on BOTH client and server). With remap=false the
+    // literal "setupAnim" matched in dev but silently no-op'd in production (SRG names), and require=0
+    // hid that failure — which is exactly why the rider pose never applied outside dev.
     @SuppressWarnings("unchecked")
-    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"), remap = false)
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"), require = 0)
     private void deluxelib$onSetupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                                         float netHeadYaw, float headPitch, CallbackInfo ci) {
         MinecraftForge.EVENT_BUS.post(new RiderPoseEvent<>(entity, (HumanoidModel<T>) (Object) this));

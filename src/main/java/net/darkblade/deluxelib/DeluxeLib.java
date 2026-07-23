@@ -3,6 +3,7 @@ package net.darkblade.deluxelib;
 import net.darkblade.deluxelib.network.NetworkCreator;
 import net.darkblade.deluxelib.network.packet.AnimationSyncClientboundPacket;
 import net.darkblade.deluxelib.network.packet.AnimationSyncServerPacket;
+import net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket;
 import net.darkblade.deluxelib.test.TestDatagen;
 import net.darkblade.deluxelib.test.TestRegistry;
 import net.minecraft.data.DataGenerator;
@@ -32,6 +33,7 @@ public class DeluxeLib {
         event.enqueueWork(() -> {
             NETWORK.regPacket(AnimationSyncClientboundPacket.class);
             NETWORK.regPacket(AnimationSyncServerPacket.class);
+            NETWORK.regPacket(CameraShakeClientboundPacket.class);
         });
     }
 
