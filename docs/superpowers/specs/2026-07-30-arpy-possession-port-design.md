@@ -161,7 +161,8 @@ Manejadores:
 | Evento | Qué hace |
 |---|---|
 | `TickEvent.ClientTickEvent` (`phase == END`) | Busca en `mc.level.entitiesForRendering()` una `ArpyEntity` con `getControllerId() == player.getId()`. Si la hay: engancha la cámara la primera vez, **fuerza tercera persona cada tick** (ver abajo), drena `TOGGLE_KEY.consumeClick()` enviando `ArpyCancelPossessionServerPacket`, y envía `ArpyInputServerPacket`. Si no la hay: desengancha y restaura la cámara; la tecla `H` no hace nada (la activación es el right-click, no el keybind). |
-| `ViewportEvent.ComputeCameraAngles` | `event.setYaw(player.getViewYRot(pt))` / `setPitch(player.getViewXRot(pt))`. Sin esto la cámara va a escalones: la rotación sincronizada de una entidad está cuantizada a byte (~1,4°/paso). |
+| `TickEvent.RenderTickEvent` (`phase == START`) | Escribe la rotación del jugador sobre la arpía (`yRot`/`yRotO`/`xRot`/`xRotO`/`yBodyRot(O)`/`yHeadRot(O)`). **Es lo que mantiene la arpía centrada** — ver abajo. |
+| `ViewportEvent.ComputeCameraAngles` | `event.setYaw(player.getViewYRot(pt))` / `setPitch(player.getViewXRot(pt))`. Con la predicción de rotación ya puesta esto escribe el mismo valor que la cámara calculó: queda como seguro de precisión, no como el arreglo. |
 | `MovementInputUpdateEvent` | Pone a cero los ocho campos públicos de `Input`. Congela el cuerpo. |
 | `InputEvent.InteractionKeyMappingTriggered` | Si `isAttack()`: `setCanceled(true)` **+ `setSwingHand(false)`** + `ArpyAttackServerPacket`. Cancelar también suprime el romper-bloques del cuerpo congelado (`Minecraft.continueAttack` pasa por el mismo hook). |
 | `RenderGuiOverlayEvent.Pre` | Cancela `VanillaGuiOverlay.EXPERIENCE_BAR.type()` y `JUMP_BAR.type()`. |
@@ -181,6 +182,31 @@ persona incluida.
 
 La cámara es **puramente local**. Nunca se usa `ServerPlayer.setCamera()`, que engancha
 el cuerpo a la entidad cada tick y lo arrastraría al peligro.
+
+#### Por qué la arpía se salía del encuadre (y por qué el arreglo va en la entidad)
+
+`Camera.setup()` monta el plano en este orden: toma `getViewYRot`/`getViewXRot` **de la
+entidad de cámara**, pone la cámara en sus ojos, y la desplaza **hacia atrás a lo largo de
+esa rotación**. Forge dispara `ComputeCameraAngles` *después*, y ese evento solo expone
+`setYaw`/`setPitch`/`setRoll` — puede cambiar el ángulo, nunca la posición.
+
+Por eso sobrescribir solo el ángulo no basta: la cámara quedaba **detrás de la rotación de
+la arpía** (que llega del servidor un tick tarde y cuantizada a byte) mientras **miraba**
+según la del jugador. Con el ratón quieto coinciden; al girar divergen, y la arpía se sale
+del cuadro tanto más cuanto más rápido gires.
+
+El arreglo es escribir la rotación del jugador **sobre la entidad**, cada frame, antes del
+montaje de cámara: posición y ángulo pasan a derivarse del mismo valor, así que la arpía
+queda centrada por construcción. Dos detalles que lo hacen funcionar:
+
+- Se escriben **también los campos `O`** (`yRotO`, `xRotO`, …). `getViewYRot(pt)` interpola
+  `lerp(pt, yRotO, yRot)`; si solo se escribe el actual, la interpolación arrastra hacia el
+  valor viejo del servidor y aparece el temblor que hizo descartar esta técnica en 26.1.
+- El evento es `RenderTickEvent` en fase `START`, no `ClientTickEvent`. En
+  `Minecraft.runTick` ese punto cae **después** de `mouseHandler.turnPlayer()` (el ratón de
+  este frame ya está aplicado) y **antes** de `gameRenderer.render()`. Escribir por tick
+  arrastraría hasta un tick entero por detrás del ratón. Además `renderTickTime` es el mismo
+  partial tick que usa el renderer, así que entidad y cámara concuerdan al frame.
 
 ### Archivos modificados
 
@@ -349,13 +375,15 @@ compila y prueba). Secuencia:
 4. Click izquierdo sobre un mob → picada visible, golpe, y recuperación subiendo.
 5. Alejarse más de 56 bloques del punto de activación → la arpía deja de avanzar hacia
    fuera pero sigue maniobrable.
-6. F5 durante la sesión → alterna entre las dos terceras personas, nunca entra en primera.
-7. `H` → la cámara vuelve, la perspectiva anterior se restaura (incluida primera persona
+6. **Girar el ratón rápido en todas las direcciones** → la arpía se queda centrada en el
+   encuadre, sin salirse ni temblar. Es la comprobación del arreglo de cámara.
+7. F5 durante la sesión → alterna entre las dos terceras personas, nunca entra en primera.
+8. `H` → la cámara vuelve, la perspectiva anterior se restaura (incluida primera persona
    si era la que había antes), y la arpía retoma su vuelo hostil. La sesión no caduca
    sola: sin pulsar `H` se pilota indefinidamente.
-8. Recibir daño mientras se pilota → el cuerpo no pierde corazones.
-9. Matar la arpía mientras se pilota → cámara restaurada y el cuerpo vuelve a ser
-   vulnerable.
+9. Recibir daño mientras se pilota → el cuerpo no pierde corazones.
+10. Matar la arpía mientras se pilota → cámara restaurada y el cuerpo vuelve a ser
+    vulnerable.
 
 ## APIs verificadas contra fuente
 
@@ -367,7 +395,8 @@ no se han asumido:
 | `InputEvent.InteractionKeyMappingTriggered` | `@Cancelable`; `isAttack()` (button 0), `isUseItem()` (1), `isPickBlock()` (2), `getKeyMapping()`, `setSwingHand(boolean)`, `shouldSwingHand()`, `getHand()` |
 | `MovementInputUpdateEvent` | `getInput()` → `Input` |
 | `net.minecraft.client.player.Input` | Campos públicos `up`, `down`, `left`, `right`, `jumping`, `shiftKeyDown`, `forwardImpulse`, `leftImpulse` (y `getMoveVector()`) |
-| `ViewportEvent.ComputeCameraAngles` | `setYaw(float)`, `setPitch(float)`, `setRoll(float)`, `getPartialTick()` → `double` |
+| `ViewportEvent.ComputeCameraAngles` | `setYaw(float)`, `setPitch(float)`, `setRoll(float)`, `getPartialTick()` → `double`. Solo expone ángulos: **no hay forma de mover la cámara desde aquí**, que es la razón de que el encuadre se arregle en la entidad |
+| `TickEvent.RenderTickEvent` | Campo `phase` + `renderTickTime`; disparado desde `Minecraft.runTick` vía `ForgeEventFactory.onRenderTickStart`, tras `mouseHandler.turnPlayer()` y antes de `gameRenderer.render()` |
 | `Minecraft` | `setCameraEntity(Entity)`, y campos públicos `player`, `level`, `options`, `screen` |
 | `Options` | `getCameraType()`, `setCameraType(CameraType)`, `keyAttack` |
 | `RenderGuiOverlayEvent.Pre` | `@Cancelable`, `getOverlay()` → `NamedGuiOverlay` |
