@@ -161,7 +161,7 @@ Manejadores:
 | `TickEvent.ClientTickEvent` (`phase == END`) | Busca en `mc.level.entitiesForRendering()` una `ArpyEntity` con `getControllerId() == player.getId()`. Si la hay: engancha la cámara la primera vez, fuerza tercera persona, drena `TOGGLE_KEY.consumeClick()` enviando `ArpyCancelPossessionServerPacket`, y envía `ArpyInputServerPacket`. Si no la hay: desengancha y restaura la cámara; la tecla `H` no hace nada (la activación es el right-click, no el keybind). |
 | `ViewportEvent.ComputeCameraAngles` | `event.setYaw(player.getViewYRot(pt))` / `setPitch(player.getViewXRot(pt))`. Sin esto la cámara va a escalones: la rotación sincronizada de una entidad está cuantizada a byte (~1,4°/paso). |
 | `MovementInputUpdateEvent` | Pone a cero los ocho campos públicos de `Input`. Congela el cuerpo. |
-| `InputEvent.InteractionKeyMappingTriggered` | Si `isAttack()`: `setCanceled(true)` + `ArpyAttackServerPacket`. Cancelar también suprime el romper-bloques del cuerpo congelado (`Minecraft.continueAttack` pasa por el mismo hook). |
+| `InputEvent.InteractionKeyMappingTriggered` | Si `isAttack()`: `setCanceled(true)` **+ `setSwingHand(false)`** + `ArpyAttackServerPacket`. Cancelar también suprime el romper-bloques del cuerpo congelado (`Minecraft.continueAttack` pasa por el mismo hook). |
 | `RenderGuiOverlayEvent.Pre` | Cancela `VanillaGuiOverlay.EXPERIENCE_BAR.type()` y `JUMP_BAR.type()`. |
 
 Keybind: `new KeyMapping("key.deluxelib.athena_sight", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.CATEGORY_GAMEPLAY)`.
@@ -345,14 +345,36 @@ compila y prueba). Secuencia:
 8. Matar la arpía mientras se pilota → cámara restaurada y el cuerpo vuelve a ser
    vulnerable.
 
-## Riesgo abierto
+## APIs verificadas contra fuente
 
-Un único punto sin verificar contra fuente: los accesores
-`InputEvent.InteractionKeyMappingTriggered#isAttack()` / `#isUseItem()`. La clase existe
-y es cancelable — se ve usada en `Minecraft.startAttack()`, `continueAttack()` y
-`startUseItem()` vía `ForgeHooksClient.onClickInput(button, keyMapping, hand)`, con
-`0`=atacar, `1`=usar, `2`=pick — pero no se han leído sus métodos.
+Todas las de Forge/Minecraft que toca este port se han leído del descompilado de 1.20.1,
+no se han asumido:
 
-Si `isAttack()` no resuelve al compilar, el reemplazo es comparar el keybind:
-`event.getKeyMapping() == Minecraft.getInstance().options.keyAttack` (`options.keyAttack`
-está confirmado como campo público en `Minecraft.java`).
+| API | Confirmado |
+|---|---|
+| `InputEvent.InteractionKeyMappingTriggered` | `@Cancelable`; `isAttack()` (button 0), `isUseItem()` (1), `isPickBlock()` (2), `getKeyMapping()`, `setSwingHand(boolean)`, `shouldSwingHand()`, `getHand()` |
+| `MovementInputUpdateEvent` | `getInput()` → `Input` |
+| `net.minecraft.client.player.Input` | Campos públicos `up`, `down`, `left`, `right`, `jumping`, `shiftKeyDown`, `forwardImpulse`, `leftImpulse` (y `getMoveVector()`) |
+| `ViewportEvent.ComputeCameraAngles` | `setYaw(float)`, `setPitch(float)`, `setRoll(float)`, `getPartialTick()` → `double` |
+| `Minecraft` | `setCameraEntity(Entity)`, y campos públicos `player`, `level`, `options`, `screen` |
+| `Options` | `getCameraType()`, `setCameraType(CameraType)`, `keyAttack` |
+| `RenderGuiOverlayEvent.Pre` | `@Cancelable`, `getOverlay()` → `NamedGuiOverlay` |
+| `VanillaGuiOverlay` | `EXPERIENCE_BAR`, `JUMP_BAR`, método `type()` |
+| `RegisterKeyMappingsEvent` | `register(KeyMapping)`; implementa `IModBusEvent` → va en el bus MOD |
+| `KeyMapping` | ctor `(String, InputConstants.Type, int, String)`; constante `CATEGORY_GAMEPLAY`; `consumeClick()`, `isDown()` |
+| `LivingDamageEvent` | Familia confirmada vía el `setAmount()` que ya usa `PoiseEvents` sobre `LivingHurtEvent` |
+
+### Trampa encontrada leyendo `Minecraft.java`
+
+En `startAttack()`, `shouldSwingHand()` se evalúa **fuera** del guard de
+`isCanceled()`, y `handSwing` arranca en `true`:
+
+```java
+if (!inputEvent.isCanceled()) { ...resolver el ataque... }
+if (inputEvent.shouldSwingHand()) { this.player.swing(InteractionHand.MAIN_HAND); }
+```
+
+Cancelar el evento evita el ataque pero **no** el manotazo: el cuerpo congelado
+agitaría el brazo en cada click. En `continueAttack()` además añadiría partículas de
+romper bloque. Por eso el manejador llama a `setSwingHand(false)` junto al
+`setCanceled(true)`.
