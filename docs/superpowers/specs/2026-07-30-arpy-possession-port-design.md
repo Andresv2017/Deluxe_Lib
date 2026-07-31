@@ -15,7 +15,9 @@ con el click izquierdo. Nada más.
 ### Dentro
 
 - Activación por right-click sobre la entidad (`mobInteract`).
-- Sesión de 600 ticks (30 s) con cancelación anticipada por tecla `H`.
+- Sesión **sin límite de tiempo**: dura lo que el jugador quiera y termina con la tecla `H`.
+- Cámara bloqueada en tercera persona durante toda la sesión, para que la arpía se vea
+  siempre.
 - Cuerpo del jugador invulnerable mientras pilota.
 - Control estilo elytra: `W` empuja a lo largo del vector 3D de la mirada; todo el
   giro es con el ratón. `S`/`A`/`D`/espacio/shift se envían pero se ignoran.
@@ -158,14 +160,24 @@ Manejadores:
 
 | Evento | Qué hace |
 |---|---|
-| `TickEvent.ClientTickEvent` (`phase == END`) | Busca en `mc.level.entitiesForRendering()` una `ArpyEntity` con `getControllerId() == player.getId()`. Si la hay: engancha la cámara la primera vez, fuerza tercera persona, drena `TOGGLE_KEY.consumeClick()` enviando `ArpyCancelPossessionServerPacket`, y envía `ArpyInputServerPacket`. Si no la hay: desengancha y restaura la cámara; la tecla `H` no hace nada (la activación es el right-click, no el keybind). |
+| `TickEvent.ClientTickEvent` (`phase == END`) | Busca en `mc.level.entitiesForRendering()` una `ArpyEntity` con `getControllerId() == player.getId()`. Si la hay: engancha la cámara la primera vez, **fuerza tercera persona cada tick** (ver abajo), drena `TOGGLE_KEY.consumeClick()` enviando `ArpyCancelPossessionServerPacket`, y envía `ArpyInputServerPacket`. Si no la hay: desengancha y restaura la cámara; la tecla `H` no hace nada (la activación es el right-click, no el keybind). |
 | `ViewportEvent.ComputeCameraAngles` | `event.setYaw(player.getViewYRot(pt))` / `setPitch(player.getViewXRot(pt))`. Sin esto la cámara va a escalones: la rotación sincronizada de una entidad está cuantizada a byte (~1,4°/paso). |
 | `MovementInputUpdateEvent` | Pone a cero los ocho campos públicos de `Input`. Congela el cuerpo. |
 | `InputEvent.InteractionKeyMappingTriggered` | Si `isAttack()`: `setCanceled(true)` **+ `setSwingHand(false)`** + `ArpyAttackServerPacket`. Cancelar también suprime el romper-bloques del cuerpo congelado (`Minecraft.continueAttack` pasa por el mismo hook). |
 | `RenderGuiOverlayEvent.Pre` | Cancela `VanillaGuiOverlay.EXPERIENCE_BAR.type()` y `JUMP_BAR.type()`. |
 
 Keybind: `new KeyMapping("key.deluxelib.athena_sight", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.CATEGORY_GAMEPLAY)`.
-Solo cancela; no activa.
+Solo cancela; no activa. Como no hay temporizador, es la única salida voluntaria.
+
+**Bloqueo de primera persona.** En primera persona la cámara queda dentro del propio
+modelo de la arpía, así que no ves lo que estás pilotando. En vez de interceptar el
+keybind F5 de vanilla (habría que verificar su campo exacto), el bloqueo trabaja sobre
+el valor: cada tick, si `getCameraType() == FIRST_PERSON`, se fuerza a
+`THIRD_PERSON_BACK`. Como F5 cicla FIRST → BACK → FRONT → FIRST, saltar siempre a `BACK`
+(y no "a la anterior") hace que un segundo F5 desde `FRONT` rebote a `BACK` en lugar de
+llegar a primera persona. Las dos terceras personas siguen libres; solo la primera queda
+vetada. `disengage()` restaura la perspectiva que el jugador tuviera antes, primera
+persona incluida.
 
 La cámara es **puramente local**. Nunca se usa `ServerPlayer.setCamera()`, que engancha
 el cuerpo a la entidad cada tick y lo arrastraría al peligro.
@@ -182,7 +194,6 @@ private static final EntityDataAccessor<Integer> CONTROLLER_ID =
 // en defineSynchedData(): this.entityData.define(CONTROLLER_ID, -1);
 
 private @Nullable ServerPlayer controller;
-private int possessionTicksRemaining;
 private @Nullable Vec3 possessionAnchor;
 private boolean controlForward;
 private float controlYaw, controlPitch;
@@ -196,8 +207,8 @@ Ninguno se persiste: una posesión no sobrevive a un reinicio a propósito.
 `!isPossessed()`, arranca la sesión y devuelve `InteractionResult.SUCCESS`; si no,
 `InteractionResult.PASS`.
 
-`startPossession(ServerPlayer)`: fija `controller`, `CONTROLLER_ID`, 600 ticks, ancla
-en `player.position()`, siembra `controlYaw`/`controlPitch` con la rotación actual del
+`startPossession(ServerPlayer)`: fija `controller`, `CONTROLLER_ID`, ancla en
+`player.position()`, siembra `controlYaw`/`controlPitch` con la rotación actual del
 jugador, limpia los contadores de ataque y registra en `PossessionManager`.
 
 `stopPossession()`: limpia todo, `setDiving(false)`, quita del `PossessionManager`,
@@ -214,9 +225,9 @@ si no, `controlAttackCooldown = 16` y `setDiving(true)`.
 - `start()`: `getNavigation().stop()`, `startAirborne()`, `setTakingOff(false)`,
   `setLanding(false)`, `setDiving(false)`, `setAggressive(false)`, `setTarget(null)`,
   y un saltito de `0.3` en Y si está en el suelo.
-- `tick()`: valida controlador (si se fue, `stopPossession()`), decrementa la sesión,
-  avanza la máquina de estados, aplica `yaw`/`pitch` a la entidad, calcula el vector de
-  mirada y mezcla la velocidad.
+- `tick()`: valida controlador (si se fue, `stopPossession()`), avanza la máquina de
+  estados, aplica `yaw`/`pitch` a la entidad, calcula el vector de mirada y mezcla la
+  velocidad. No hay cuenta atrás de sesión.
 
 La máquina de estados de movimiento, con las constantes portadas tal cual de 26.1:
 
@@ -291,11 +302,11 @@ de lang de `TestDatagen`.
 right-click arpía
   └─ mobInteract → startPossession(serverPlayer)
        ├─ CONTROLLER_ID = playerId          (se sincroniza a todos los clientes)
-       ├─ PossessionManager.begin           (cuerpo invulnerable)
-       └─ possessionTicksRemaining = 600
+       └─ PossessionManager.begin           (cuerpo invulnerable)
 
 cliente ve CONTROLLER_ID == su id
   ├─ mc.setCameraEntity(arpy) + THIRD_PERSON_BACK
+  ├─ primera persona vetada cada tick (F5 rebota a THIRD_PERSON_BACK)
   ├─ Input del cuerpo a cero cada frame
   ├─ cámara rotada desde el jugador local por frame
   └─ ArpyInputServerPacket cada tick (W + yaw + pitch)
@@ -308,7 +319,7 @@ PossessionGoal.tick (prio 0, MOVE+LOOK)
 click izquierdo → ArpyAttackServerPacket → setDiving(true) 16 ticks
   └─ el HitWindow de dive_attack aplica daño/knockback
 
-tecla H, timer a 0, controlador ido, o muerte de la arpía
+tecla H, controlador ido, o muerte de la arpía
   └─ stopPossession → CONTROLLER_ID = -1 → el cliente restaura cámara y perspectiva
 ```
 
@@ -321,8 +332,7 @@ Toda ruta que pueda dejar al jugador marcado como poseyendo está cubierta:
 | El jugador se desconecta o muere | `PossessionGoal.tick()` valida el controlador cada tick |
 | La arpía muere | `die(DamageSource)` |
 | La arpía se descarga o se descarta | `remove(RemovalReason)` |
-| Se acaba el tiempo | `PossessionGoal.tick()` decrementa y corta |
-| Se pierde el packet de cancelación | El timer de 600 ticks acaba igual |
+| Se pierde el packet de cancelación | Volver a pulsar `H`. Al no haber temporizador, no hay red de seguridad automática — es el precio consciente de que la sesión dure lo que el jugador quiera |
 | Llega un packet de otro jugador | Los tres packets comprueban `getControllerId() == sender.getId()` |
 | El cliente pierde el nivel o el jugador | `ClientTickEvent` desengancha y restaura cámara |
 
@@ -339,10 +349,12 @@ compila y prueba). Secuencia:
 4. Click izquierdo sobre un mob → picada visible, golpe, y recuperación subiendo.
 5. Alejarse más de 56 bloques del punto de activación → la arpía deja de avanzar hacia
    fuera pero sigue maniobrable.
-6. `H` o esperar 30 s → la cámara vuelve, la perspectiva anterior se restaura, la arpía
-   retoma su vuelo hostil.
-7. Recibir daño mientras se pilota → el cuerpo no pierde corazones.
-8. Matar la arpía mientras se pilota → cámara restaurada y el cuerpo vuelve a ser
+6. F5 durante la sesión → alterna entre las dos terceras personas, nunca entra en primera.
+7. `H` → la cámara vuelve, la perspectiva anterior se restaura (incluida primera persona
+   si era la que había antes), y la arpía retoma su vuelo hostil. La sesión no caduca
+   sola: sin pulsar `H` se pilota indefinidamente.
+8. Recibir daño mientras se pilota → el cuerpo no pierde corazones.
+9. Matar la arpía mientras se pilota → cámara restaurada y el cuerpo vuelve a ser
    vulnerable.
 
 ## APIs verificadas contra fuente
