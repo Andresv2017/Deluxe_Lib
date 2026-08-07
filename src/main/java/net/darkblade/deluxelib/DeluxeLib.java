@@ -3,6 +3,9 @@ package net.darkblade.deluxelib;
 import net.darkblade.deluxelib.network.NetworkCreator;
 import net.darkblade.deluxelib.network.packet.AnimationSyncClientboundPacket;
 import net.darkblade.deluxelib.network.packet.AnimationSyncServerPacket;
+import net.darkblade.deluxelib.network.packet.ArpyAttackServerPacket;
+import net.darkblade.deluxelib.network.packet.ArpyCancelPossessionServerPacket;
+import net.darkblade.deluxelib.network.packet.ArpyInputServerPacket;
 import net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket;
 import net.darkblade.deluxelib.test.TestDatagen;
 import net.darkblade.deluxelib.test.TestRegistry;
@@ -34,6 +37,9 @@ public class DeluxeLib {
             NETWORK.regPacket(AnimationSyncClientboundPacket.class);
             NETWORK.regPacket(AnimationSyncServerPacket.class);
             NETWORK.regPacket(CameraShakeClientboundPacket.class);
+            NETWORK.regPacket(ArpyInputServerPacket.class);
+            NETWORK.regPacket(ArpyCancelPossessionServerPacket.class);
+            NETWORK.regPacket(ArpyAttackServerPacket.class);
         });
     }
 

@@ -6,11 +6,16 @@ import net.darkblade.deluxelib.combat.HitWindow;
 import net.darkblade.deluxelib.entity.AbstractFlyingEntity;
 import net.darkblade.deluxelib.entity.IArmoredEntity;
 import net.darkblade.deluxelib.entity.ai.goal.target.FlyingNearestAttackableTargetGoal;
+import net.darkblade.deluxelib.entity.possession.PossessionManager;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -25,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
 
@@ -34,8 +40,45 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
             SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> IS_ARMORED =
             SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);
+    /** Entity id of the player currently piloting this arpy, or {@code -1} when free. Synced
+     * because the controlling client reads it to decide whether to move its camera here. */
+    private static final EntityDataAccessor<Integer> CONTROLLER_ID =
+            SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.INT);
 
     private final MobAnimator<ArpyEntity> animator = new MobAnimator<>(this);
+
+    // -----------------------------------------------------------------------
+    // Possession tuning — all ported as-is from the 26.1 owl, where they were tuned in-game.
+    // -----------------------------------------------------------------------
+    private static final double POSSESSED_SPEED = 0.5;           // cruise flight speed (blocks/tick)
+    private static final double POSSESSED_ACCEL = 0.2;           // velocity blend per tick
+    private static final double POSSESSED_DIVE_SPEED = 0.95;     // swoop speed during the auto-dive
+    private static final double POSSESSED_DIVE_ACCEL = 0.5;      // commits into the dive quickly
+    private static final double POSSESSED_DIVE_DOWN_BIAS = 0.7;  // downward tilt added to the aim
+    private static final int POSSESSED_ATTACK_TICKS = 16;        // ~one dive_attack swing
+    private static final int POSSESSED_RETURN_TICKS = 14;        // auto pull-up after the dive
+    private static final double POSSESSED_RETURN_CLIMB = 0.55;   // upward speed during the pull-up
+    private static final double POSSESSED_RETURN_FWD = 0.25;     // forward drift while climbing out
+    private static final double POSSESSED_RETURN_ACCEL = 0.35;
+    private static final double POSSESSED_MAX_RADIUS = 56.0;     // horizontal leash from the body
+    private static final double POSSESSED_MAX_CLIMB = 40.0;      // ceiling above the anchor
+
+    /** The piloting player, or {@code null}. Server-side only; never persisted — a possession
+     * deliberately does not survive a restart. */
+    private @Nullable ServerPlayer controller;
+    /** Where the pilot's body stands, i.e. the centre of the leash (see {@link #clampToLeash}). */
+    private @Nullable Vec3 possessionAnchor;
+    /** Latest movement intent from the controlling client. Only "forward" exists: the flight model
+     * is elytra-style, so W is the sole movement key and the mouse does all the steering. */
+    private boolean controlForward;
+    /** Latest look rotation from the controlling client, sent in the same packet as the input.
+     * See {@link #pilotLookVector()} for why these raw fields are the aim, not {@code getXRot()}. */
+    private float controlYaw;
+    private float controlPitch;
+    /** Ticks left in the active dive strike; also gates re-triggering. */
+    private int controlAttackCooldown;
+    /** Ticks left in the automatic pull-up that follows the dive. */
+    private int controlReturnTicks;
 
     // -----------------------------------------------------------------------
     // Construction & attributes
@@ -61,6 +104,7 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
         super.defineSynchedData();
         this.entityData.define(DATA_IS_DIVING, false);
         this.entityData.define(IS_ARMORED, false);
+        this.entityData.define(CONTROLLER_ID, -1);
     }
 
     @Override
@@ -85,6 +129,170 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
 
     public boolean isDiving() { return this.entityData.get(DATA_IS_DIVING); }
     public void setDiving(boolean v) { this.entityData.set(DATA_IS_DIVING, v); }
+
+    // -----------------------------------------------------------------------
+    // Possession — public surface (read by the client and by the network packets)
+    // -----------------------------------------------------------------------
+
+    /** True while a player is piloting this arpy (any side — reads the synced controller id). */
+    public boolean isPossessed() { return this.entityData.get(CONTROLLER_ID) != -1; }
+
+    /** Entity id of the controlling player, or {@code -1}. The controlling client uses this to
+     * decide whether to move its camera onto this arpy. */
+    public int getControllerId() { return this.entityData.get(CONTROLLER_ID); }
+
+    /** Server-side: adopt the controller's latest movement intent and look direction (from
+     * {@code ArpyInputServerPacket}). */
+    public void setControlState(boolean forward, float yaw, float pitch) {
+        this.controlForward = forward;
+        this.controlYaw = yaw;
+        this.controlPitch = pitch;
+    }
+
+    /**
+     * Server-side: fire the arpy's own strike on the controller's left click.
+     *
+     * <p>This is deliberately NOT a generic melee swing. All it does is raise {@code isDiving()} for
+     * one swing's worth of ticks, which plays {@code dive_attack} — and that animation already
+     * carries the real combat through its {@link HitWindow} (damage, knockback, hit-once dedup),
+     * the exact same path {@code DiveAttackGoal} uses. The active window doubles as the re-trigger
+     * cooldown; {@link PossessionGoal#tick()} turns it into an auto-dive so the strike actually
+     * connects, then chains the pull-up.
+     */
+    public void performControlledAttack() {
+        if (this.controlAttackCooldown > 0 || this.controlReturnTicks > 0) {
+            return;   // already diving or pulling up
+        }
+        this.controlAttackCooldown = POSSESSED_ATTACK_TICKS;
+        this.setDiving(true);
+    }
+
+    /** Right-click starts a possession, if this arpy is free and the player isn't already piloting
+     * another one. There is no item gate and no ownership — this is the minimal port. */
+    @Override
+    protected @NotNull InteractionResult mobInteract(@NotNull Player player, @NotNull InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || !this.isAlive() || this.isPossessed()) {
+            return InteractionResult.PASS;
+        }
+        if (this.level().isClientSide()) {
+            // Both gates checked above (alive, not possessed) are synced, so the client can answer
+            // on its own. PossessionManager is server-only, so the "already piloting another arpy"
+            // case falls through to a harmless arm swing.
+            return InteractionResult.SUCCESS;
+        }
+        if (!(player instanceof ServerPlayer serverPlayer) || PossessionManager.isPossessing(player)) {
+            return InteractionResult.PASS;
+        }
+        this.startPossession(serverPlayer);
+        return InteractionResult.CONSUME;   // the client half already returned SUCCESS for the swing
+    }
+
+    private void startPossession(@NotNull ServerPlayer player) {
+        this.controller = player;
+        this.entityData.set(CONTROLLER_ID, player.getId());
+        this.possessionAnchor = player.position();
+        this.controlForward = false;
+        this.controlYaw = player.getYRot();
+        this.controlPitch = player.getXRot();
+        this.controlAttackCooldown = 0;
+        this.controlReturnTicks = 0;
+        PossessionManager.begin(player, this);
+        // The airborne setup and per-tick control live in PossessionGoal (priority 0, MOVE+LOOK),
+        // which the goal selector starts as soon as isPossessed() flips true. Driving movement from
+        // a goal with AI ON is what lets travel() actually apply the velocity we set each tick —
+        // setNoAi(true) disables that path entirely, which is the trap this hit in 26.1.
+    }
+
+    /** Ends a live possession and hands the arpy back to its normal hostile AI. Safe to call when
+     * the controller has already gone (logout/death). */
+    public void stopPossession() {
+        ServerPlayer player = this.controller;
+        this.controller = null;
+        this.entityData.set(CONTROLLER_ID, -1);
+        this.possessionAnchor = null;
+        this.controlForward = false;
+        this.controlAttackCooldown = 0;
+        this.controlReturnTicks = 0;
+        this.setDiving(false);
+        if (player != null) {
+            PossessionManager.end(player);
+        }
+        if (!this.isAlive()) {
+            return;     // dying arpy: leave the corpse to the base death handling
+        }
+        // Hand back to the flight goals in a clean airborne state rather than dropping out of the
+        // sky: startAirborne() restores fly navigation, noGravity and the flight timers, so the
+        // normal wander/land cycle picks up from here. The target selector re-acquires on its own —
+        // by design, the arpy goes straight back to being hostile.
+        this.setTarget(null);
+        this.setDeltaMovement(Vec3.ZERO);
+        this.startAirborne();
+    }
+
+    /**
+     * The pilot's raw 3D aim (unit vector), computed from {@link #controlYaw}/{@link #controlPitch}
+     * rather than from this entity's own {@code getXRot()}/{@code getYRot()}.
+     *
+     * <p>Reason: vanilla's default {@code LookControl.tick()} runs every tick from {@code Mob.aiStep()},
+     * right after the goal selector — so right after {@link PossessionGoal#tick()} sets {@code xRot} —
+     * and resets {@code xRot} back toward 0 whenever nothing has actively called {@code lookAt(...)},
+     * which nothing does here. {@code getViewVector()} therefore reports a permanently level pitch
+     * while possessed. Reading the raw control fields instead keeps aim and flight in agreement.
+     */
+    private @NotNull Vec3 pilotLookVector() {
+        float yawRad = this.controlYaw * ((float) Math.PI / 180.0F);
+        float pitchRad = this.controlPitch * ((float) Math.PI / 180.0F);
+        float cosP = Mth.cos(pitchRad);
+        return new Vec3(-Mth.sin(yawRad) * cosP, -Mth.sin(pitchRad), Mth.cos(yawRad) * cosP);
+    }
+
+    /** Keeps the flight inside the client's entity-tracking range: strips the outward part of the
+     * velocity past {@link #POSSESSED_MAX_RADIUS} horizontally, and blocks climbing past
+     * {@link #POSSESSED_MAX_CLIMB} above the anchor. Inside the leash it is a no-op. */
+    private @NotNull Vec3 clampToLeash(@NotNull Vec3 vel) {
+        if (this.possessionAnchor == null) {
+            return vel;
+        }
+        double dx = this.getX() - this.possessionAnchor.x;
+        double dz = this.getZ() - this.possessionAnchor.z;
+        double distSq = dx * dx + dz * dz;
+        if (distSq > POSSESSED_MAX_RADIUS * POSSESSED_MAX_RADIUS) {
+            double dist = Math.sqrt(distSq);
+            double ox = dx / dist;
+            double oz = dz / dist;
+            double radial = vel.x * ox + vel.z * oz;
+            if (radial > 0.0) {
+                vel = new Vec3(vel.x - ox * radial, vel.y, vel.z - oz * radial);
+            }
+        }
+        if (this.getY() > this.possessionAnchor.y + POSSESSED_MAX_CLIMB && vel.y > 0.0) {
+            vel = new Vec3(vel.x, 0.0, vel.z);
+        }
+        return vel;
+    }
+
+    @Override
+    public void die(@NotNull DamageSource source) {
+        // Release the controller before the corpse logic runs, or the player stays flagged as
+        // possessing and their body stays invulnerable forever with no arpy left to end it.
+        if (!this.level().isClientSide() && this.controller != null) {
+            PossessionManager.end(this.controller);
+            this.controller = null;
+            this.entityData.set(CONTROLLER_ID, -1);
+            this.possessionAnchor = null;
+        }
+        super.die(source);
+    }
+
+    @Override
+    public void remove(@NotNull RemovalReason reason) {
+        // Same safety net for non-death removal (chunk unload, discard).
+        if (!this.level().isClientSide() && this.controller != null) {
+            PossessionManager.end(this.controller);
+            this.controller = null;
+        }
+        super.remove(reason);
+    }
 
     // -----------------------------------------------------------------------
     // AbstractFlyingEntity config overrides
@@ -140,6 +348,10 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
     // -----------------------------------------------------------------------
     @Override
     protected void registerGoals() {
+        // Registered FIRST at priority 0 on purpose: with equal priority the goal selector resolves
+        // in registration order, so PossessionGoal wins the MOVE flag over FloatGoal (which also
+        // claims MOVE, though only in water).
+        this.goalSelector.addGoal(0, new PossessionGoal());
         this.goalSelector.addGoal(0, new FloatGoal(this));
 
         this.goalSelector.addGoal(1, new ArpyTakeoffGoal());
@@ -157,10 +369,134 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
         this.targetSelector.addGoal(2, new HurtByTargetGoal(this));
     }
 
+    /**
+     * Drives the arpy while a player pilots it. Runs as an exclusive MOVE+LOOK goal at priority 0
+     * with AI on — driving movement from a goal (rather than from {@code tick()} with
+     * {@code setNoAi(true)}) is what makes {@code travel()} actually apply the velocity and rotation
+     * set each tick. Mirrors the controller's aim onto the arpy (the arpy IS the camera) and turns
+     * W into flight, elytra-style: the only movement key, all steering is the mouse.
+     */
+    private class PossessionGoal extends Goal {
+        PossessionGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return isPossessed();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return isPossessed();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void start() {
+            getNavigation().stop();
+            startAirborne();
+            setTakingOff(false);
+            setLanding(false);
+            setDiving(false);
+            setAggressive(false);
+            setTarget(null);
+            if (onGround()) {
+                setDeltaMovement(0.0, 0.3, 0.0);   // little hop so it lifts clear of the ground
+            }
+        }
+
+        @Override
+        public void stop() {
+            setDiving(false);
+        }
+
+        @Override
+        public void tick() {
+            // The session has no timer — it runs until the pilot presses the toggle key. These are
+            // the involuntary exits: controller gone (logout, death, dimension change). The arpy's
+            // own death/removal is covered by die()/remove().
+            ServerPlayer player = ArpyEntity.this.controller;
+            if (player == null || player.isRemoved() || !player.isAlive() || player.level() != level()) {
+                stopPossession();
+                return;
+            }
+            // The target selector keeps running while we hold MOVE+LOOK (its goals use the TARGET
+            // flag, which doesn't clash), so drop anything it picks — the arpy must not fight its
+            // own pilot for control. Clearing only the target is enough here; we're not trying to
+            // make hostiles forget the arpy, only to stop it acting on its own.
+            if (getTarget() != null) {
+                setTarget(null);
+            }
+
+            // Attack state machine: DIVE -> automatic RETURN pull-up -> free control.
+            if (ArpyEntity.this.controlAttackCooldown > 0) {
+                if (--ArpyEntity.this.controlAttackCooldown == 0) {
+                    setDiving(false);   // ends the dive_attack swing and its HitWindow
+                    ArpyEntity.this.controlReturnTicks = POSSESSED_RETURN_TICKS;
+                    animator.play(animator.getByName("dive_attack_return"));
+                }
+            } else if (ArpyEntity.this.controlReturnTicks > 0) {
+                ArpyEntity.this.controlReturnTicks--;
+            }
+
+            // Aim comes straight from the controlling client (sent with the input packet), not from
+            // the server player's rotation — that isn't reliably synced while the camera is the arpy.
+            float yaw = ArpyEntity.this.controlYaw;
+            float pitch = ArpyEntity.this.controlPitch;
+            setYRot(yaw);
+            setXRot(pitch);
+            ArpyEntity.this.yHeadRot = yaw;
+            ArpyEntity.this.yBodyRot = yaw;
+
+            // See pilotLookVector() for why this is computed from the raw control fields rather
+            // than read back off getXRot()/getYRot() right after setting them above.
+            Vec3 look = pilotLookVector();
+
+            Vec3 desired;
+            double accel;
+            if (ArpyEntity.this.controlAttackCooldown > 0) {
+                // Auto-dive: while the strike is active the arpy commits to a fast downward-biased
+                // swoop (the dive move itself — no W needed), still steerable by the aim. This is
+                // what carries it onto the target so the dive_attack HitWindow lands.
+                desired = new Vec3(look.x, look.y - POSSESSED_DIVE_DOWN_BIAS, look.z)
+                        .normalize().scale(POSSESSED_DIVE_SPEED);
+                accel = POSSESSED_DIVE_ACCEL;
+            } else if (ArpyEntity.this.controlReturnTicks > 0) {
+                // Automatic pull-up: climb back out with a little forward drift along the aim's
+                // heading. Pitch is dropped on purpose — the climb speed is its own term.
+                Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+                Vec3 horizDir = horiz.lengthSqr() > 1.0E-6 ? horiz.normalize() : new Vec3(0.0, 0.0, 1.0);
+                desired = new Vec3(horizDir.x * POSSESSED_RETURN_FWD, POSSESSED_RETURN_CLIMB,
+                        horizDir.z * POSSESSED_RETURN_FWD);
+                accel = POSSESSED_RETURN_ACCEL;
+            } else {
+                // Elytra-style cruise: W thrusts along the 3D look direction, nothing else moves.
+                double thrust = ArpyEntity.this.controlForward ? 1.0 : 0.0;
+                desired = look.scale(thrust * POSSESSED_SPEED);
+                accel = POSSESSED_ACCEL;
+            }
+
+            Vec3 current = getDeltaMovement();
+            Vec3 next = current.add(desired.subtract(current).scale(accel));
+            setDeltaMovement(clampToLeash(next));
+        }
+    }
+
     /** Waits for the take_off animation to finish before entering the soaring phase. */
     private class ArpyTakeoffGoal extends TakeoffGoal {
         @Override
         public boolean canUse() {
+            // The !isPossessed() gate is NOT redundant: the base TakeoffGoal declares no flags on
+            // purpose ("does not block ground walking goals"), so nothing stops it running in
+            // parallel with PossessionGoal and calling beginTakeoff() underneath the pilot.
+            if (isPossessed()) {
+                return false;
+            }
             LivingEntity target = getTarget();
             boolean engage = !isFlying() && !isTakingOff() && !isLanding()
                     && target != null && target.isAlive();
@@ -207,7 +543,8 @@ public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyE
         @Override
         public boolean canUse() {
             LivingEntity t = getTarget();
-            return t != null && t.isAlive() && isFlying() && !isTakingOff() && !isLanding();
+            return !isPossessed()   // priority 0 already blocks us, but be explicit
+                    && t != null && t.isAlive() && isFlying() && !isTakingOff() && !isLanding();
         }
 
         @Override

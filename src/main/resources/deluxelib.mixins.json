@@ -6,7 +6,6 @@
   "refmap": "deluxelib.refmap.json",
   "mixins": [],
   "client": [
-    "client.CameraInvoker",
     "client.HumanoidModelMixin",
     "client.LivingEntityRendererMixin",
     "client.RiderRotationsMixin"

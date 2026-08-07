@@ -1,7 +1,6 @@
 package net.darkblade.deluxelib.client.camera;
 
 import net.darkblade.deluxelib.camera.ShakeProfile;
-import net.darkblade.deluxelib.mixin.client.CameraInvoker;
 import net.minecraft.client.Camera;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
@@ -39,7 +38,9 @@ public final class CameraShaker {
      * definitive event (a boss death) that should override ambient rumble.
      */
     public static void play(ShakeProfile profile, boolean replace) {
-        if (profile == null) {
+        // Bail before queueing when the camera hook is unavailable, so ACTIVE can't grow unbounded
+        // with shakes that will never be sampled or expired.
+        if (profile == null || !CameraAccess.isAvailable()) {
             return;
         }
         if (replace) {
@@ -78,7 +79,7 @@ public final class CameraShaker {
         dy = Mth.clamp((float) dy, -MAX_OFFSET, MAX_OFFSET);
         dz = Mth.clamp((float) dz, -MAX_OFFSET, MAX_OFFSET);
 
-        ((CameraInvoker) camera).deluxelib$move(dx, dy, dz);
+        CameraAccess.move(camera, dx, dy, dz);
     }
 
     /** One running shake, tracking its own start tick and dimension. */

@@ -45,6 +45,9 @@ public final class TestDatagen {
             // Manual override example: everything else falls back to auto-naming below.
             add(TestRegistry.ATHENIAN.get(), "Athenian Warrior");
 
+            // Keybind name (shown in Options > Controls). Not an entity/item, so it's a raw key.
+            add("key.deluxelib.athena_sight", "Athena's Sight");
+
             autoEntityNames(TestRegistry.ENTITY_TYPES);
         }
     }
