@@ -14,6 +14,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 import java.util.WeakHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 @OnlyIn(Dist.CLIENT)
 public final class LookAtAdditive<T extends LivingEntity, M extends HierarchicalModel<T>>
@@ -42,6 +43,25 @@ public final class LookAtAdditive<T extends LivingEntity, M extends Hierarchical
     private final List<Link<M>> links;
     private final float maxYaw;
     private final float maxPitch;
+    private Predicate<T> enabled = entity -> true;
+
+    /**
+     * Extra gate on top of {@link net.darkblade.deluxelib.anim.BaseAnimation#blockAdditive()}: while
+     * the predicate is false the additive eases out exactly as if the playing clip had blocked it.
+     *
+     * <p>Lets a mob state the whitelist it actually wants — "track only while walking, running or
+     * idling" — instead of having to tag every clip that must NOT track. The tagging approach is the
+     * same maintenance trap as a hand-written exclusion list in the model: a clip added later that
+     * forgets the tag silently gets head tracking it shouldn't have. A whitelist fails safe.
+     *
+     * <p>It also reaches states the tag cannot: animations driven outside the layer system (a mob
+     * still on a hand-rolled {@code AnimationState} path) leave {@code isAdditiveBlocked()} false,
+     * because there is no {@code BaseAnimation} for it to inspect.
+     */
+    public @NotNull LookAtAdditive<T, M> enabledWhile(@NotNull Predicate<T> predicate) {
+        this.enabled = predicate;
+        return this;
+    }
 
     public LookAtAdditive(@NotNull Function<M, ModelPart> headSelector, float maxYaw, float maxPitch) {
         this(List.of(new Link<>(headSelector, 1.0f)), maxYaw, maxPitch);
@@ -59,7 +79,8 @@ public final class LookAtAdditive<T extends LivingEntity, M extends Hierarchical
         State state = this.entityStates.computeIfAbsent(entity, e -> new State());
 
         float dt      = deltaSeconds(state);
-        boolean blocked = entity instanceof Animatable<?> a && a.animator().isAdditiveBlocked();
+        boolean blocked = (entity instanceof Animatable<?> a && a.animator().isAdditiveBlocked())
+                || !this.enabled.test(entity);
         float target  = blocked ? 0.0f : 1.0f;
         float alpha   = 1.0f - (float) Math.exp(-FADE_RATE * dt);
         state.weight  = Mth.lerp(alpha, state.weight, target);

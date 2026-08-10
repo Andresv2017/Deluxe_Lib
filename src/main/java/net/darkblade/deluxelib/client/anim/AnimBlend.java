@@ -19,12 +19,17 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3f;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @UtilityClass
 @OnlyIn(Dist.CLIENT)
 public final class AnimBlend {
-    private final Map<Integer, Map<Integer, BlendState>> ENTITY_STATES = new HashMap<>();
-    private final Map<Integer, WalkBlendState> WALK_STATES = new HashMap<>();
+    /** Keyed by entity id. Concurrent because the cleanup handler below runs on whichever thread
+     * removed the entity, and the reads happen on the render thread; a plain HashMap corrupts (or
+     * throws ConcurrentModificationException out of computeIfAbsent) when the two overlap. The
+     * side guard in {@link Events#onEntityLeaveLevel} is the real fix — this is the safety net. */
+    private final Map<Integer, Map<Integer, BlendState>> ENTITY_STATES = new ConcurrentHashMap<>();
+    private final Map<Integer, WalkBlendState> WALK_STATES = new ConcurrentHashMap<>();
     private final Vector3f WALK_CACHE = new Vector3f();
 
     private @NotNull BlendState getState(int entityId, int layer) {
@@ -126,6 +131,15 @@ public final class AnimBlend {
     private class Events {
         @SubscribeEvent
         public void onEntityLeaveLevel(@NotNull EntityLeaveLevelEvent event) {
+            // EntityLeaveLevelEvent fires on both logical sides, and @EventBusSubscriber's
+            // value = Dist.CLIENT only restricts the physical distribution: in single player the
+            // integrated server fires it on the SERVER thread, so removing there races the render
+            // thread reading these maps (a /kill on a DeluxeLib mob crashed with
+            // ConcurrentModificationException out of getState). Blend state is client-only, so the
+            // server-side removal has nothing to clean up anyway.
+            if (!event.getLevel().isClientSide()) {
+                return;
+            }
             ENTITY_STATES.remove(event.getEntity().getId());
             WALK_STATES.remove(event.getEntity().getId());
         }

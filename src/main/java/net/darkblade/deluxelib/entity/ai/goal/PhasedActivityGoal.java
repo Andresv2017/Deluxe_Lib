@@ -81,6 +81,7 @@ public abstract class PhasedActivityGoal<E extends Mob & Animatable<E>> extends 
     // --- configuration, set from the subclass constructor ---
     private int minRepeats = 1;
     private int maxRepeats = 1;
+    private boolean loopIndefinitely = false;
     private int minCooldown = 0;
     private int maxCooldown = 0;
     private float startChance = 1.0F;
@@ -126,6 +127,19 @@ public abstract class PhasedActivityGoal<E extends Mob & Animatable<E>> extends 
     protected final void repeat(int min, int max) {
         this.minRepeats = Math.max(1, min);
         this.maxRepeats = Math.max(this.minRepeats, max);
+        this.loopIndefinitely = false;
+    }
+
+    /**
+     * The loop runs for as long as {@link #shouldContinue()} holds instead of a fixed number of
+     * repetitions, and its ending counts as a normal completion rather than an interruption.
+     *
+     * <p>For activities whose length is decided by something else entirely: sitting because the
+     * owner said so, sleeping until dawn, any state held by an external flag. {@link #onLoopCycle()}
+     * still fires once per pass of the clip, so per-cycle effects keep working.
+     */
+    protected final void repeatIndefinitely() {
+        this.loopIndefinitely = true;
     }
 
     /**
@@ -293,7 +307,9 @@ public abstract class PhasedActivityGoal<E extends Mob & Animatable<E>> extends 
             return;
         }
         if (!this.shouldContinue()) {
-            this.finish(true);
+            // For an indefinite loop the condition dropping IS the natural end, so it doesn't count
+            // as an interruption. Anywhere else (aborted approach, aborted lead-in) it does.
+            this.finish(!this.loopIndefinitely || this.phase != Phase.LOOP);
             return;
         }
 
@@ -370,6 +386,9 @@ public abstract class PhasedActivityGoal<E extends Mob & Animatable<E>> extends 
             this.onLoopCycle();
         }
         this.ticksToNextCycle--;
+        if (this.loopIndefinitely) {
+            return;                     // only shouldContinue() ends this one
+        }
         if (--this.loopTicksLeft <= 0) {
             this.finish(false);         // ran to completion
         }
