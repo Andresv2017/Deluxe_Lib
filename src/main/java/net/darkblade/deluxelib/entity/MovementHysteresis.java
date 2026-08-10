@@ -10,7 +10,7 @@ package net.darkblade.deluxelib.entity;
  * <p>Same pattern as {@link AbstractFlyingEntity#isGroundMoving()}, extracted so
  * {@link GuardingMeleeEntity} and {@link CortexMonster} don't each reimplement the hold-timer math.
  */
-final class MovementHysteresis {
+public final class MovementHysteresis {
 
     private static final int HOLD_TICKS = 6;
 
@@ -18,7 +18,7 @@ final class MovementHysteresis {
 
     /** Call once per server tick with whether the entity is moving right now. Returns the
      * (possibly held-over) synced value to write. */
-    boolean tick(boolean movingNow) {
+    public boolean tick(boolean movingNow) {
         if (movingNow) {
             this.holdTicks = HOLD_TICKS;
             return true;

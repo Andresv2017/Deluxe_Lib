@@ -39,6 +39,9 @@ minecraft {
             workingDirectory project.file('run')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
+            // Demo mobs (Athenian, Spartan, Arpy) exist only in the library's own dev runs — see
+            // DeluxeLib.TEST_CONTENT. A published build registers none of them.
+            property 'deluxelib.testContent', 'true'
             mods {
                 "${mod_id}" {
                     source sourceSets.main
@@ -111,6 +114,15 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
+    // The demo mobs aren't registered in a published build (DeluxeLib.TEST_CONTENT), so their
+    // generated data must not ship either: forge:add_spawns fails to deserialize when the entity
+    // type it names doesn't exist, which would surface as a datapack error for every consumer.
+    // These files stay in src/generated/resources so the library's own dev runs still work.
+    exclude 'data/deluxelib/forge/biome_modifier/athenian.json'
+    exclude 'data/deluxelib/loot_tables/entities/athenian.json'
+    exclude 'data/deluxelib/loot_tables/entities/arpy.json'
+    exclude 'data/deluxelib/loot_tables/entities/spartan.json'
+
     manifest {
         attributes([
                 'Specification-Title'     : mod_id,

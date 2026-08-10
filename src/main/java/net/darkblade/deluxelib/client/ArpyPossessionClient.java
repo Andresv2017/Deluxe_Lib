@@ -21,9 +21,10 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -51,8 +52,18 @@ import org.lwjgl.glfw.GLFW;
  * body onto the camera entity every tick, which would drag it along into whatever the arpy flies into.
  */
 @OnlyIn(Dist.CLIENT)
-@Mod.EventBusSubscriber(modid = DeluxeLib.ID, value = Dist.CLIENT)
 public final class ArpyPossessionClient {
+
+    /**
+     * Attaches the possession handlers. Called from {@code TestRegistry} rather than through
+     * {@code @Mod.EventBusSubscriber}, because this is demo content tied to the arpy: an
+     * annotation-driven subscriber would attach unconditionally, and a mod merely depending on
+     * DeluxeLib would find "Athena's Sight" bound to H in its players' Options &gt; Controls.
+     */
+    public static void registerListeners(@NotNull IEventBus modBus) {
+        modBus.addListener(ModEvents::onRegisterKeyMappings);
+        MinecraftForge.EVENT_BUS.register(ArpyPossessionClient.class);
+    }
 
     /** Ends an active possession early. Pressed while free it does nothing — you start a session by
      * right-clicking the arpy, not with a keybind. */
@@ -270,10 +281,8 @@ public final class ArpyPossessionClient {
     /** Mod-bus half: registers the toggle keybind. {@link RegisterKeyMappingsEvent} implements
      * {@code IModBusEvent}, so it will never fire on the Forge bus the outer class listens to. */
     @OnlyIn(Dist.CLIENT)
-    @Mod.EventBusSubscriber(modid = DeluxeLib.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static final class ModEvents {
 
-        @SubscribeEvent
         public static void onRegisterKeyMappings(@NotNull RegisterKeyMappingsEvent event) {
             event.register(TOGGLE_KEY);
         }

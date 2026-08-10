@@ -35,7 +35,10 @@ import java.util.function.BiConsumer;
 @FieldDefaults(level = AccessLevel.PUBLIC, makeFinal = true)
 @RequiredArgsConstructor
 public class MobAnimator<T extends LivingEntity> {
-    public static final boolean DEBUG = true;
+    /** Per-animation START/STOP/BLEND logging. Off by default — it logs several lines per entity
+     * per tick, which is unusable with more than a handful of mobs on screen. Turn it on for a run
+     * with {@code -Ddeluxelib.animDebug=true}. */
+    public static final boolean DEBUG = Boolean.getBoolean("deluxelib.animDebug");
     public static final AnimSource EMPTY_SOURCE = new AnimSource(() -> null) {
         @Contract(pure = true)
         @Override
@@ -494,6 +497,22 @@ public class MobAnimator<T extends LivingEntity> {
         return this.layers.values().stream()
                 .map(BlendLayer::current)
                 .anyMatch(a -> a instanceof BaseAnimation base && base.isBlocksAdditive());
+    }
+
+    /**
+     * True when any currently-active animation has {@link BaseAnimation#locksMovement()} set — the
+     * mob should stay planted. Read by
+     * {@link net.darkblade.deluxelib.entity.ai.goal.AnimationLockGoal}, which is what actually holds
+     * the MOVE/LOOK flags; this method only reports the animation state.
+     *
+     * <p>Reads each layer's {@link BlendLayer#current() current} animation rather than every playing
+     * one, so a lock clip displaced by something higher-priority releases immediately instead of
+     * freezing the mob through an animation that is no longer on screen.
+     */
+    public boolean isMovementLocked() {
+        return this.layers.values().stream()
+                .map(BlendLayer::current)
+                .anyMatch(a -> a instanceof BaseAnimation base && base.isLocksMovement());
     }
 
     public boolean isAnyPlaying(@NotNull Animation... anims) {

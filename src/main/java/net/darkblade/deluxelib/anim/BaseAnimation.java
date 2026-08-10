@@ -42,6 +42,12 @@ public abstract class BaseAnimation implements Animation {
     final Loop loop;
     boolean canInterrupt = true;
     boolean blocksAdditive = false;
+    /** When true, an {@link net.darkblade.deluxelib.entity.ai.goal.AnimationLockGoal} registered on
+     * the entity freezes it — navigation stopped, MOVE/LOOK held — for as long as this animation is
+     * the active one on its layer. Use it on clips that must play out with the mob planted: the exit
+     * clip of an activity chain (so locomotion goals can't resume underneath the last frames of a
+     * settle), or a held pose like hanging off a wall. Queried by {@link MobAnimator#isMovementLocked()}. */
+    boolean locksMovement = false;
     /** When true, this animation confers hyper-armor: a poise break that lands while it plays is
      * deferred until it finishes instead of interrupting it (a committed attack swing isn't cut
      * mid-motion). Queried by {@link MobAnimator#isHyperArmorActive()}. */
@@ -99,6 +105,12 @@ public abstract class BaseAnimation implements Animation {
 
     public @NotNull BaseAnimation blockAdditive() {
         this.blocksAdditive = true;
+        return this;
+    }
+
+    /** @see #locksMovement */
+    public @NotNull BaseAnimation locksMovement() {
+        this.locksMovement = true;
         return this;
     }
 
