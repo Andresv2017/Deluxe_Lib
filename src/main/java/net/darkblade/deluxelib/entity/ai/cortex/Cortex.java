@@ -255,6 +255,17 @@ public class Cortex<E, S extends Enum<S> & StateEnum> {
      * Performs an internal state transition and runs lifecycle hooks
      */
     private void transitionTo(E entity, int targetStateId, boolean isInterrupt) {
+        // Una transición al estado en el que ya se está no es una transición: ejecutar onExit y
+        // onEnter sobre el estado activo destruye lo que ese estado tenga a medias. El camino por
+        // reglas ya lo descartaba (nextStateId != currentStateId); el camino por requestTransition
+        // no, y esa asimetría era un generador de bugs — en el grimwool, un segundo golpe reentraba
+        // en WARY y su onExit borraba la amenaza que ese mismo golpe acababa de sellar.
+        // Las novedades viajan como datos: el llamante sella su dato y pide el estado, y si ya
+        // está en él basta con el dato refrescado.
+        if (targetStateId == currentStateId) {
+            return;
+        }
+
         final Behavior<E, S> targetBehavior = behaviors.get(targetStateId);
         if (targetBehavior == null) {
             return;
