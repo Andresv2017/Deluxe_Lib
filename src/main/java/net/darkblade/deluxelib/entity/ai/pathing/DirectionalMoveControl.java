@@ -1,5 +1,6 @@
 package net.darkblade.deluxelib.entity.ai.pathing;
 
+import net.darkblade.deluxelib.debug.MotionProbe;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,6 +29,11 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
      *  at any sane mob speed) is far inside melee range, so convergence is not compromised. */
     private static final float ADAPTIVE_TURN_CAP = 45.0F;
 
+    /** Floor on the steer deadband (see {@link #steerDeadband()}). */
+    private static final double STEER_DEADBAND_MIN = 0.4;
+    /** Overshoot allowance in the deadband: a mob that cannot stop inside one tick of travel will
+     *  step past its steer point, so the band has to be wider than that step. */
+    private static final double STEER_DEADBAND_TICKS = 2.0;
     /** Yaw error below which speed is never penalized. Tick-to-tick path-node kinks are small
      *  (<~20°) — penalizing speed on those is what produced the historical stutter-step zigzag,
      *  so they must stay entirely inside the free zone. Above this, the mob genuinely needs to
@@ -35,6 +41,10 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
     private static final float SPEED_CUT_START = 30.0F;
     /** Speed floor while turning hard — the mob leans into the turn, never stops dead. */
     private static final float MIN_SPEED_SCALE = 0.4F;
+    /** Speed floor for the arrival brake (see {@link #arrivalSpeedScale}). Non-zero on purpose:
+     *  a mob parked at zero inside a live path stalls navigation for the same reason a wide
+     *  arrival radius does (see the arrival comment in {@link #tick()}). */
+    private static final float ARRIVAL_MIN_SPEED_SCALE = 0.35F;
 
     /** Lookahead for the {@link PathCarrot} steer point, in ticks of current travel: the carrot
      *  sits {@code v * LOOKAHEAD_TICKS} blocks ahead along the path, clamped below. Faster travel
@@ -111,13 +121,22 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
         // of its target sets off turning right, sweeping the long way round. Start each manoeuvre
         // from the heading that's actually on screen.
         boolean steering = this.operation == Operation.MOVE_TO;
+        boolean snapped = false;
         if (steering && !this.wasSteering) {
             this.mob.setYRot(Mth.wrapDegrees(this.mob.yBodyRot));
+            snapped = true;
         }
         this.wasSteering = steering;
+        float yRotBefore = this.mob.getYRot();
 
         if (this.strafeFacing != null && this.operation == Operation.MOVE_TO) {
             this.tickStrafe();
+            if (MotionProbe.active()) {
+                probeSteer("STRAFE", snapped, "STRAFE_FACING",
+                        this.strafeFacing.getX(), this.strafeFacing.getZ(),
+                        Math.sqrt(this.mob.distanceToSqr(this.strafeFacing)),
+                        yRotBefore, Float.NaN, Float.NaN, 0.0F, this.activeTurnSpeed(), 1.0F);
+            }
             return;
         }
         if (this.operation == Operation.MOVE_TO) {
@@ -127,11 +146,33 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
             double distSqr   = dx * dx + dz * dz;           // horizontal only — used for turning
             double dist3DSqr = distSqr + dy * dy;            // 3D — used for "arrived" check
 
-            if (dist3DSqr < 2.5E-7) {                        // vanilla arrived threshold
+            // Arrival is vanilla's half-millimetre test on purpose. A wider radius here parks the
+            // mob at zero speed while navigation still has a live path: navigation cannot advance a
+            // waypoint the mob has stopped short of, vanilla's stuck detector is scaled by
+            // mob.getSpeed() and so never fires at zero, and behaviours that repath on
+            // isDone() never get their cue — the mob stands still until something external
+            // interrupts it. The steer deadband below is what closes a leg out cleanly; ending the
+            // order is navigation's call, handled where isDone() is checked after steering.
+            if (dist3DSqr < 2.5E-7) {
                 this.mob.setSpeed(0.0F);
                 this.operation = Operation.WAIT;
+                if (MotionProbe.active()) {
+                    probeSteer("ARRIVED", snapped, "NONE", this.wantedX, this.wantedZ,
+                            Math.sqrt(dist3DSqr),
+                            yRotBefore, Float.NaN, Float.NaN, 0.0F, 0.0F, 1.0F);
+                }
                 return;
             }
+
+            String steerSource;
+            double steerX;
+            double steerZ;
+            double steerDist = 0.0;
+            float targetYaw  = Float.NaN;
+            float error      = Float.NaN;
+            float minTurn    = 0.0F;
+            float maxTurn    = 0.0F;
+            float curvature  = 1.0F;
 
             if (distSqr > 1e-7) {
                 // Combat face-lock: close to a visible target, steer at the TARGET, not the
@@ -142,11 +183,10 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
                 // back to the raw wanted position only when no live path exists (direct
                 // setWantedPosition callers).
                 LivingEntity lock = combatFaceLock();
-                double steerX;
-                double steerZ;
                 if (lock != null) {
                     steerX = lock.getX();
                     steerZ = lock.getZ();
+                    steerSource = "LOCK";
                 } else {
                     double v = this.mob.getDeltaMovement().horizontalDistance();
                     double lookahead = Mth.clamp(v * LOOKAHEAD_TICKS, LOOKAHEAD_MIN, LOOKAHEAD_MAX);
@@ -154,32 +194,78 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
                     if (carrotPoint != null) {
                         steerX = carrotPoint.x;
                         steerZ = carrotPoint.z;
+                        steerSource = "CARROT";
                     } else {
                         steerX = this.wantedX;
                         steerZ = this.wantedZ;
+                        steerSource = "WANTED";
                     }
                 }
                 double sdx = steerX - this.mob.getX();
                 double sdz = steerZ - this.mob.getZ();
+                double steerDistSqr = sdx * sdx + sdz * sdz;
+                steerDist = Math.sqrt(steerDistSqr);
+                double deadband = this.steerDeadband();
 
-                float targetYaw = yawTo(this.mob.getX(), this.mob.getZ(), steerX, steerZ);
-                float error = Mth.wrapDegrees(targetYaw - this.mob.getYRot());
-                // Adaptive floor (see ORBIT_MARGIN): guarantee the turn rate geometry requires
-                // for this speed and distance, or the mob orbits the steer point forever.
-                float minTurn = this.requiredTurnRate(sdx * sdx + sdz * sdz);
-                float maxTurn = Math.max(this.activeTurnSpeed(), minTurn);
-                this.mob.setYRot(turnToward(this.mob.getYRot(), targetYaw, minTurn, maxTurn));
+                // A steer point the mob has walked over is the one bearing that must never be
+                // followed: it is exactly inverted, so steering at it turns the mob round to
+                // re-reach ground it is already standing on. PathCarrot retires passed nodes at
+                // the source; this catches the rest (the raw-waypoint fallback, and a carrot
+                // interpolated behind the mob). Face-lock is exempt — a live target at the mob's
+                // back is a target it genuinely has to turn toward.
+                boolean passed = !"LOCK".equals(steerSource) && PathCarrot.hasPassed(this.mob, sdx, sdz);
 
-                // Speed–turn coupling: full speed through path-node kinks (< SPEED_CUT_START),
-                // easing down toward the floor as the needed turn sharpens. Holding sprint while
-                // badly misaligned is the other half of the orbit failure mode — a runner whose
-                // steer point is 90° off its nose must brake into the turn, not carve a circle
-                // around it at full tilt.
-                double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
-                this.mob.setSpeed((float) (this.speedModifier * baseSpeed) * curvatureSpeedScale(error));
+                if (steerDistSqr < deadband * deadband || passed) {
+                    // Steer deadband. atan2 of a vector this short is meaningless: the mob steps
+                    // PAST its steer point every tick (one tick of travel dwarfs the arrival
+                    // threshold), and the moment it crosses, the vector — and with it the yaw
+                    // target — inverts by 180°. Steering on that spins the mob a full turn or more
+                    // on the spot at the end of every leg. Inside the band the heading is already
+                    // as good as the geometry can say, so hold it; the arrival check and
+                    // navigation close the manoeuvre out.
+                    //
+                    // Braking through the band (rather than crossing it at full sprint, as this
+                    // used to) is the other half of that fix: at walking pace one tick of travel
+                    // is a third of the band, so a mob that coasts through it lands well past its
+                    // steer point and re-acquires a bearing that is already inverted. Slowing as
+                    // the point closes keeps the crossing small enough that navigation accepts
+                    // the node before the inversion can matter.
+                    steerSource = passed ? "PASSED" : "DEADBAND";
+                    curvature = arrivalSpeedScale(steerDist, deadband);
+                    double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
+                    this.mob.setSpeed((float) (this.speedModifier * baseSpeed)
+                            * (float) Math.sqrt(curvature));
+                } else {
+                    targetYaw = yawTo(this.mob.getX(), this.mob.getZ(), steerX, steerZ);
+                    error = Mth.wrapDegrees(targetYaw - this.mob.getYRot());
+                    // Adaptive floor (see ORBIT_MARGIN): guarantee the turn rate geometry requires
+                    // for this speed and distance, or the mob orbits the steer point forever.
+                    minTurn = this.requiredTurnRate(steerDistSqr);
+                    maxTurn = Math.max(this.travelTurnSpeed(), minTurn);
+                    this.mob.setYRot(turnToward(this.mob.getYRot(), targetYaw, minTurn, maxTurn));
+
+                    // Speed–turn coupling: full speed through path-node kinks (< SPEED_CUT_START),
+                    // easing down toward the floor as the needed turn sharpens. Holding sprint
+                    // while badly misaligned is the other half of the orbit failure mode — a
+                    // runner whose steer point is 90° off its nose must brake into the turn, not
+                    // carve a circle around it at full tilt.
+                    curvature = curvatureSpeedScale(error);
+                    double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
+                    // sqrt, because setSpeed is not a velocity. Entity.getInputVector leaves a
+                    // sub-unit input unnormalised, so acceleration goes as speed² and the steady
+                    // travel per tick (a / (1 - friction)) with it: feeding the scale in raw turns
+                    // a "40% speed" floor into 16% of the walking pace — a mob that visibly stops
+                    // dead in every turn. Squaring the sqrt back out makes the constant mean what
+                    // it says, a fraction of travel speed.
+                    this.mob.setSpeed((float) (this.speedModifier * baseSpeed)
+                            * (float) Math.sqrt(curvature));
+                }
             } else {
                 // Horizontally aligned with waypoint but Y still pending (e.g. climbing a step) —
                 // keep full speed so the vanilla step-up physics can push the entity up.
+                steerX = this.wantedX;
+                steerZ = this.wantedZ;
+                steerSource = "ALIGNED";
                 double baseSpeed = this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
                 this.mob.setSpeed((float) (this.speedModifier * baseSpeed));
             }
@@ -188,9 +274,34 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
                 this.mob.setSpeed(0.0F);
                 this.operation = Operation.WAIT;
             }
+
+            if (MotionProbe.active()) {
+                probeSteer("MOVE_TO", snapped, steerSource, steerX, steerZ, steerDist,
+                        yRotBefore, targetYaw, error, minTurn, maxTurn, curvature);
+            }
         } else {
             this.mob.setSpeed(0.0F);
+            if (MotionProbe.active()) {
+                probeSteer(this.operation.name(), snapped, "NONE", this.wantedX, this.wantedZ, 0.0,
+                        yRotBefore, Float.NaN, Float.NaN, 0.0F, 0.0F, 1.0F);
+            }
         }
+    }
+
+    /** Emits this tick's steering decision to {@link MotionProbe}. Every caller gates on
+     *  {@link MotionProbe#active()}, so with no sink installed nothing is built. */
+    private void probeSteer(String phase, boolean snapped, String steerSource,
+                            double steerX, double steerZ, double steerDist,
+                            float yRotBefore, float targetYaw, float error,
+                            float minTurn, float maxTurn, float curvature) {
+        Vec3 velocity = this.mob.getDeltaMovement();
+        MotionProbe.steer(this.mob, new MotionProbe.Steer(
+                phase, snapped, this.speedModifier,
+                this.wantedX, this.wantedY, this.wantedZ,
+                steerSource, steerX, steerZ, steerDist,
+                yRotBefore, targetYaw, error, minTurn, maxTurn, this.mob.getYRot(),
+                curvature, this.mob.getSpeed(), velocity.x, velocity.z,
+                this.mob.getNavigation().isDone()));
     }
 
     /** Body faces {@link #strafeFacing} directly; horizontal velocity is driven straight at the
@@ -250,16 +361,52 @@ public class DirectionalMoveControl<T extends Mob> extends MoveControl {
         return target != null && target.isAlive() ? this.combatTurnSpeed : this.turnSpeed;
     }
 
+    /** Turn cap while travelling, scaled by the pace the move order asked for. The same path
+     *  geometry demands a turn rate proportional to speed (the anti-orbit floor below is exactly
+     *  v/d), so a mob ordered to run at 1.6x and capped at its walking rate needs half again as
+     *  many ticks to come round — a fleeing animal that banks like a barge. Walking orders
+     *  (modifier <= 1) keep the configured rate untouched. Kept separate from
+     *  {@link #activeTurnSpeed()} so face-lock and strafing, which can run with a stale modifier
+     *  from the last move order, are unaffected. */
+    private float travelTurnSpeed() {
+        return this.activeTurnSpeed() * (float) Math.max(1.0, this.speedModifier);
+    }
+
     /** Minimum turn rate (deg/tick) that keeps the mob from orbiting a steer point at the given
      *  squared horizontal distance: ω ≥ v/d, with {@link #ORBIT_MARGIN} on top so the pursuit
      *  spiral actually closes. Uses the mob's real per-tick velocity, so a mob that has slowed
-     *  (or stands still) demands nothing extra and keeps its cinematic wide turns. */
+     *  (or stands still) demands nothing extra and keeps its cinematic wide turns.
+     *
+     *  <p>Below the steer deadband the floor is ZERO, not the cap. The 1/d growth is only valid
+     *  while d is a real bearing; once the steer point is inside the band the mob is on top of it,
+     *  the bearing is noise, and demanding the maximum turn rate there — as this used to — is the
+     *  single worst thing the controller can do: it whips the yaw a full step in one tick toward
+     *  an inverted target. Orbit avoidance has nothing left to protect at that distance anyway. */
     private float requiredTurnRate(double steerDistSqr) {
         double v = this.mob.getDeltaMovement().horizontalDistance();
         if (v < 1.0E-3) return 0.0F;
         double d = Math.sqrt(steerDistSqr);
-        if (d < 1.0E-3) return ADAPTIVE_TURN_CAP;
+        if (d <= this.steerDeadband()) return 0.0F;
         return (float) Math.min(Math.toDegrees(v / d) * ORBIT_MARGIN, ADAPTIVE_TURN_CAP);
+    }
+
+    /** Radius around the mob inside which a steer point carries no usable bearing. Scaled by both
+     *  the mob's footprint and its per-tick step, since the overshoot that inverts the bearing is
+     *  exactly one tick of travel. */
+    private double steerDeadband() {
+        double travel = this.mob.getDeltaMovement().horizontalDistance() * STEER_DEADBAND_TICKS;
+        return Math.max(STEER_DEADBAND_MIN, Math.max(this.mob.getBbWidth() * 0.5, travel));
+    }
+
+    /** Arrival brake: travel speed falls off linearly with the distance left to the steer point
+     *  across the deadband, floored at {@link #ARRIVAL_MIN_SPEED_SCALE}. A point already behind
+     *  the mob is past braking and clamps to 1 — nothing is left to approach, and navigation is
+     *  about to end the order anyway. */
+    private static float arrivalSpeedScale(double steerDist, double deadband) {
+        if (deadband <= 1.0E-4) {
+            return 1.0F;
+        }
+        return Mth.clamp((float) (steerDist / deadband), ARRIVAL_MIN_SPEED_SCALE, 1.0F);
     }
 
     /** 1.0 through ordinary path kinks, then linear down to {@link #MIN_SPEED_SCALE} as the yaw

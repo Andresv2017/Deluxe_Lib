@@ -28,8 +28,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li><b>Lookahead</b> — the steer point is the position a fixed arc distance ahead of the mob
  *       along the remaining polyline. It slides continuously as the mob advances — never a step
  *       change — so a rate-limited turn controller chasing it always draws a clean arc. When the
- *       remaining path is shorter than the lookahead, the carrot rests on the path's endpoint,
- *       so approach and arrival need no special casing.</li>
+ *       remaining path is shorter than the lookahead, the carrot rests on the path's endpoint —
+ *       the one place pure pursuit does need help, since a carrot the mob can reach is a carrot
+ *       the mob can overshoot. See {@link #advancePastPassedNodes}.</li>
  * </ol>
  *
  * <p>When the target is directly reachable, string pulling collapses the path to a single
@@ -50,6 +51,13 @@ public final class PathCarrot {
     /** Horizontal cap on how far ahead string pulling scans. Beyond this the carrot can't reach
      *  the node this pass anyway, so walkability checks there are wasted work. */
     private static final double PULL_MAX_DISTANCE = 12.0;
+    /** Floor on the radius inside which a point counts as merely walked-past rather than a
+     *  genuine destination behind the mob (see {@link #hasPassed}). Sized like vanilla's own
+     *  node-acceptance radius, so nothing is retired that navigation was still steering at. */
+    private static final double PASSED_RADIUS_MIN = 0.75;
+    /** Ticks of travel added to the passed radius: the overshoot that puts a point behind the mob
+     *  is exactly the ground it covers between two acceptance tests. */
+    private static final double PASSED_RADIUS_TICKS = 2.0;
 
     private Path lastPath;
     private int lastScanTick = Integer.MIN_VALUE;
@@ -65,12 +73,68 @@ public final class PathCarrot {
             this.lastPath = null;
             return null;
         }
+        advancePastPassedNodes(mob, path);
+        if (path.isDone()) {
+            this.lastPath = null;
+            return null; // every node walked past — the leg is finished, not merely overshot
+        }
         if (path != this.lastPath || mob.tickCount - this.lastScanTick >= PULL_RESCAN_TICKS) {
             this.lastPath = path;
             this.lastScanTick = mob.tickCount;
             stringPull(mob, path);
         }
         return carrotAlong(mob, path, lookahead);
+    }
+
+    /** True when a point at horizontal offset ({@code dx}, {@code dz}) from the mob has been
+     *  walked PAST: the mob is moving, the point is within a stride's reach, and it lies behind
+     *  the direction of travel.
+     *
+     *  <p>All three conditions carry weight. Distance is what separates an overshoot from a
+     *  destination that legitimately sits at the mob's back — the latter must be turned toward,
+     *  not discarded. Movement is what makes the test safe: a mob can only rebase a point by
+     *  travelling over it, so a stationary mob never retires anything, and this can never become
+     *  the stall that an arrival radius by distance alone produces. And "behind" is measured
+     *  against velocity rather than yaw, because velocity is what did the overshooting. */
+    public static boolean hasPassed(@NotNull Mob mob, double dx, double dz) {
+        Vec3 velocity = mob.getDeltaMovement();
+        double speed = velocity.horizontalDistance();
+        if (speed < 1.0E-3) {
+            return false;
+        }
+        double radius = Math.max(PASSED_RADIUS_MIN,
+                mob.getBbWidth() * 0.5 + speed * PASSED_RADIUS_TICKS);
+        if (dx * dx + dz * dz > radius * radius) {
+            return false;
+        }
+        return dx * velocity.x + dz * velocity.z < 0.0;
+    }
+
+    /** Retires leading nodes the mob has already walked over.
+     *
+     *  <p>Pure pursuit is only defined for a carrot AHEAD of the mob. A node that has been
+     *  stepped past still yields a perfectly well-formed bearing — pointing backwards — so
+     *  steering at it turns the mob around, and at a capped turn rate that reads as a full spin
+     *  on the spot at the end of every leg. Worse, the mob then walks a circle to reach a point
+     *  it is standing on, and the bearing rotates with it, so the spin overshoots 180°.
+     *
+     *  <p>Vanilla node acceptance has the same blind spot: it advances a node the mob is NEAR,
+     *  which says nothing about a node it has cleared. Advancing the index here (rather than just
+     *  aiming past it) keeps {@code PathNavigation} in agreement, exactly as string pulling does;
+     *  retiring the last node leaves the path done, which is how the leg closes out. */
+    private static void advancePastPassedNodes(Mob mob, Path path) {
+        int first = path.getNextNodeIndex();
+        int index = first;
+        while (index < path.getNodeCount()) {
+            Vec3 node = path.getEntityPosAtNode(mob, index);
+            if (!hasPassed(mob, node.x - mob.getX(), node.z - mob.getZ())) {
+                break;
+            }
+            index++;
+        }
+        if (index > first) {
+            path.setNextNodeIndex(index);
+        }
     }
 
     /** Advances {@code path}'s next-node index to the furthest node reachable from the mob's
