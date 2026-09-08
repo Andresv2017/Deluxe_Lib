@@ -5,7 +5,16 @@ pluginManagement {
             name = 'MinecraftForge'
             url = 'https://maven.minecraftforge.net/'
         }
-        maven { url = 'https://maven.parchmentmc.org' }
+        // maven.parchmentmc.org is a CNAME for cluster.ldtteam.com and goes down
+        // periodically. Resolve from the JFrog origin first, canonical host as fallback.
+        maven {
+            name = 'ParchmentMC (JFrog mirror)'
+            url = 'https://ldtteam.jfrog.io/artifactory/parchmentmc'
+        }
+        maven {
+            name = 'ParchmentMC'
+            url = 'https://maven.parchmentmc.org'
+        }
     }
 }
 
