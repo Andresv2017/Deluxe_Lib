@@ -23,6 +23,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -34,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
 
-public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyEntity>, IArmoredEntity {
+public class ArpyEntity extends AbstractFlyingEntity implements Animatable<ArpyEntity>, IArmoredEntity, Enemy {
 
     private static final EntityDataAccessor<Boolean> DATA_IS_DIVING =
             SynchedEntityData.defineId(ArpyEntity.class, EntityDataSerializers.BOOLEAN);

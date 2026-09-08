@@ -16,7 +16,6 @@ import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -67,7 +66,7 @@ import java.util.EnumSet;
  * flight rigidly level. Apply them in the renderer via
  * {@code net.darkblade.deluxelib.client.render.FlyingMobRenderer} (or your own setupRotations).
  */
-public abstract class AbstractFlyingEntity extends PathfinderMob implements Enemy {
+public abstract class AbstractFlyingEntity extends PathfinderMob {
 
     /** Used by the lifecycle idempotency guards to surface duplicate begin/complete calls. */
     private static final Logger LOGGER = LogUtils.getLogger();
