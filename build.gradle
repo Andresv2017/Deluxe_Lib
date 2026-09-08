@@ -71,15 +71,12 @@ sourceSets.main.java.srcDirs += 'build/generated/sources/annotationProcessor/jav
 
 repositories {
     maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
-    // Parchment mappings data (org.parchmentmc.data:parchment-1.20.1).
-    // JFrog origin first; maven.parchmentmc.org fronts the same host and is often down.
+    // Parchment mappings data (org.parchmentmc.data:parchment-1.20.1). JFrog is ParchmentMC's
+    // own origin; maven.parchmentmc.org fronts it and is currently unreachable, so it is left out
+    // on purpose -- see the note in settings.gradle.
     maven {
         name = 'ParchmentMC (JFrog mirror)'
         url = 'https://ldtteam.jfrog.io/artifactory/parchmentmc'
-    }
-    maven {
-        name = 'ParchmentMC'
-        url = 'https://maven.parchmentmc.org'
     }
     mavenCentral()
 }

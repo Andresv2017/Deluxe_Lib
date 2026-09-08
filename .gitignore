@@ -23,3 +23,6 @@ run
 
 # Files from Forge MDK
 forge*changelog.txt
+
+# Local maven repo written by `gradlew publish`, consumed by sibling mods (Chorus_Nest).
+mcmodsrepo

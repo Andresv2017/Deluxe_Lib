@@ -5,15 +5,14 @@ pluginManagement {
             name = 'MinecraftForge'
             url = 'https://maven.minecraftforge.net/'
         }
-        // maven.parchmentmc.org is a CNAME for cluster.ldtteam.com and goes down
-        // periodically. Resolve from the JFrog origin first, canonical host as fallback.
+        // ParchmentMC's canonical host (maven.parchmentmc.org, a CNAME for cluster.ldtteam.com)
+        // is deliberately NOT listed. It currently drops connections instead of refusing them, and
+        // the librarian plugin below uses a dynamic version, so Gradle queries every declared repo
+        // for version listings rather than stopping at the first hit -- one dead repo in this list
+        // stalls every resolution for a full connect timeout. This JFrog URL is the same origin.
         maven {
             name = 'ParchmentMC (JFrog mirror)'
             url = 'https://ldtteam.jfrog.io/artifactory/parchmentmc'
-        }
-        maven {
-            name = 'ParchmentMC'
-            url = 'https://maven.parchmentmc.org'
         }
     }
 }
