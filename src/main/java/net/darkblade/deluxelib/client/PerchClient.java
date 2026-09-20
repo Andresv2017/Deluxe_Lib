@@ -95,6 +95,21 @@ public final class PerchClient {
         if (perchedId == -1) {
             return;
         }
+        // Not onto your own first-person hand.
+        //
+        // The raise below swings the right arm out to roughly horizontal, which is what a perch
+        // needs in third person. First person draws that same arm through a different, hardcoded
+        // transform chain in ItemInHandRenderer, already positioned in front of the camera — and
+        // PlayerRenderer.renderHand calls setupAnim on the way, so this event fires there too.
+        // Applying the raise on that path swings the hand clean out of the frustum: the arm simply
+        // vanishes and the perched creature appears to float unsupported.
+        //
+        // The first-person view is covered instead by renderFirstPersonPerchedEntity, which places
+        // the creature relative to the unposed hand.
+        Minecraft mc = Minecraft.getInstance();
+        if (event.entity == mc.player && mc.options.getCameraType().isFirstPerson()) {
+            return;
+        }
         // A perched entity whose renderer wants the whole host posed (both arms, a lean, drawn-up
         // legs) takes over completely — see PerchPoseHandler. Everything else keeps the falconry
         // single-arm raise below.
@@ -209,10 +224,15 @@ public final class PerchClient {
     /**
      * Draws the perched entity welded onto the LOCAL player's own first-person hand — the counterpart
      * of {@link #onRenderLivingPost} for the one view that never goes through it. First person never
-     * runs {@code RenderLivingEvent} for your own body (only your hand + held item render at all, via
-     * {@code ItemInHandRenderer}, entirely bypassing {@code LivingEntityRenderer} and
-     * {@code HumanoidModel#setupAnim}), so {@link #onRiderPose}'s arm raise and that method's draw
-     * both simply don't apply to what you see of yourself. This is the dedicated first-person path,
+     * runs {@code RenderLivingEvent} for your own body — only your hand and held item render at all,
+     * via {@code ItemInHandRenderer} — so that method's draw does not apply to what you see of
+     * yourself.
+     *
+     * <p><b>It does still run {@code HumanoidModel#setupAnim}</b>, though, which this javadoc used to
+     * deny: {@code PlayerRenderer.renderHand} calls it before drawing the arm. So
+     * {@link #onRiderPose} fires on this path too and has to opt out of it explicitly, or the raise
+     * meant for a third-person shoulder swings the first-person hand out of frame. This is the
+     * dedicated first-person path,
      * called from {@code ItemInHandRendererMixin}'s {@code TAIL} injection into
      * {@code renderPlayerArm}, right after it draws the vanilla hand mesh.
      *
