@@ -142,7 +142,10 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
      * animation (idle_fly) appears as soon as the entity stops instead of ~2.5s later. */
     private boolean flightHovering;
     /** Ticks remaining before {@link #isGroundMoving()} may flip back to false. */
-    private int groundMoveHoldTicks;
+    private final MovementHysteresis groundMovement = new MovementHysteresis();
+
+    /** Desplazamiento horizontal al cuadrado por encima del cual se considera que anda. */
+    private static final double GROUND_MOVE_EPSILON_SQR = 1.0E-4;
 
     // -----------------------------------------------------------------------
     // Timers
@@ -706,20 +709,17 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
     private void tickGroundMoving() {
         if (this.level().isClientSide) return;
 
-        boolean current = this.entityData.get(DATA_IS_GROUND_MOVING);
-        boolean next = current;
+        final boolean next;
         if (isFlying() || isTakingOff() || isLanding()) {
+            // En el aire la bandera de suelo no aplica; el reset evita que al aterrizar se cuente
+            // todo el trayecto de vuelo como un desplazamiento de un tick.
+            this.groundMovement.reset();
             next = false;
-            this.groundMoveHoldTicks = 0;
-        } else if (this.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4) {
-            next = true;
-            this.groundMoveHoldTicks = 6;
-        } else if (this.groundMoveHoldTicks > 0) {
-            --this.groundMoveHoldTicks;
         } else {
-            next = false;
+            next = this.groundMovement.tick(this, GROUND_MOVE_EPSILON_SQR);
         }
-        if (next != current) {
+
+        if (next != this.entityData.get(DATA_IS_GROUND_MOVING)) {
             this.entityData.set(DATA_IS_GROUND_MOVING, next);
         }
     }

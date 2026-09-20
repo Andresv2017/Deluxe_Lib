@@ -22,6 +22,7 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
     private int attackInterval = 0;
     private int currentCooldownTicks = 0;
     private float attackReach = -1.0F;
+    private float stopDistance = -1.0F;
 
     public AnimatableMeleeAttackGoal(@NotNull PathfinderMob mob, double speed, boolean followEvenIfNotSeen) {
         super(mob, speed, followEvenIfNotSeen);
@@ -51,6 +52,26 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
         return this;
     }
 
+    /**
+     * How close the mob walks in before it stops pathing, if that should differ from {@link
+     * #reach(float)}. Defaults to the reach, which is the right answer whenever a mob's strike range
+     * and its comfortable standing distance are the same number.
+     *
+     * <p>They come apart on anything long-headed. Reach is measured centre to centre, so on a mob
+     * whose muzzle hangs well past its own hitbox the reach that makes the bite land is much larger
+     * than the distance the animal should stand at — and driving the stop off that same generous
+     * number parks it a body-length short of a target it is happily biting at. Setting this smaller
+     * lets it close the gap while the bite keeps its longer range.
+     *
+     * <p>Values below what the two hitboxes physically allow are harmless: the mob simply presses as
+     * close as collision permits and the test stays satisfied. Values above the reach are pointless
+     * rather than wrong — the mob would stop before it could attack.
+     */
+    public @NotNull AnimatableMeleeAttackGoal stopDistance(float blocks) {
+        this.stopDistance = blocks;
+        return this;
+    }
+
     @Override
     public void start() {
         super.start();
@@ -68,12 +89,14 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
             double dx = target.getX() - this.mob.getX();
             double dz = target.getZ() - this.mob.getZ();
             double dy = Math.abs(target.getY() - this.mob.getY());
-            if (dx * dx + dz * dz <= this.getAttackReachSqr(target) && dy <= 1.5) {
+            if (dx * dx + dz * dz <= this.getStopDistanceSqr(target) && dy <= 1.5) {
                 this.mob.getNavigation().stop();
             }
         }
     }
 
+    // 1.20.1 still hands the squared distance in, unlike 26.1 where MeleeAttackGoal dropped the
+    // parameter and the goal recomputes it. Vanilla's value is used as given.
     @Override
     protected void checkAndPerformAttack(@NotNull LivingEntity enemy, double distSqr) {
         if (distSqr <= this.getAttackReachSqr(enemy)
@@ -88,10 +111,22 @@ public class AnimatableMeleeAttackGoal extends MeleeAttackGoal {
         }
     }
 
+    // 1.20.1 still declares getAttackReachSqr as protected on MeleeAttackGoal, so this stays an
+    // override rather than the private method 26.1 turned it into once vanilla dropped it. Narrowing
+    // it to private here is a compile error: a subclass cannot reduce an inherited method's access.
+    /** Where to stop walking — {@link #stopDistance} when set, otherwise the strike range. */
+    private double getStopDistanceSqr(@NotNull LivingEntity target) {
+        if (this.stopDistance > 0) {
+            return this.stopDistance * this.stopDistance;
+        }
+        return this.getAttackReachSqr(target);
+    }
+
     @Override
     protected double getAttackReachSqr(@NotNull LivingEntity target) {
-        return this.attackReach > 0
-                ? this.attackReach * this.attackReach
-                : super.getAttackReachSqr(target);
+        if (this.attackReach > 0) {
+            return this.attackReach * this.attackReach;
+        }
+        return this.mob.getBbWidth() * 2.0F * this.mob.getBbWidth() * 2.0F + target.getBbWidth();
     }
 }

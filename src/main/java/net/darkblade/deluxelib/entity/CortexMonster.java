@@ -50,6 +50,9 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
 
     private final MovementHysteresis movementHysteresis = new MovementHysteresis();
 
+    /** Desplazamiento horizontal al cuadrado por encima del cual se considera que se mueve. */
+    private static final double MOVE_EPSILON_SQR = 2.5E-7;
+
     protected CortexMonster(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
     }
@@ -109,8 +112,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
             if (this.cortex != null) {
                 this.getEntityData().set(CURRENT_STATE, this.cortex.activeStateId());
             }
-            boolean moving = this.movementHysteresis.tick(
-                    this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
+            boolean moving = this.movementHysteresis.tick(this, MOVE_EPSILON_SQR);
             if (moving != this.getEntityData().get(DATA_IS_MOVING)) {
                 this.getEntityData().set(DATA_IS_MOVING, moving);
             }

@@ -45,6 +45,9 @@ public abstract class GuardingMeleeEntity extends PathfinderMob implements Anima
     protected GuardedMeleeAttackGoal guardGoal;
 
     private final MovementHysteresis movementHysteresis = new MovementHysteresis();
+
+    /** Desplazamiento horizontal al cuadrado por encima del cual se considera que se mueve. */
+    private static final double MOVE_EPSILON_SQR = 2.5E-7;
     private final PoiseTracker poise = new PoiseTracker(this);
 
     /** Client-only eased display value for the debug bar, so it glides toward the synced target
@@ -78,8 +81,7 @@ public abstract class GuardingMeleeEntity extends PathfinderMob implements Anima
     public void aiStep() {
         super.aiStep();
         if (!this.level().isClientSide) {
-            boolean moving = this.movementHysteresis.tick(
-                    this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
+            boolean moving = this.movementHysteresis.tick(this, MOVE_EPSILON_SQR);
             if (moving != this.entityData.get(DATA_IS_MOVING)) {
                 this.entityData.set(DATA_IS_MOVING, moving);
             }
