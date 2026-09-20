@@ -39,9 +39,6 @@ minecraft {
             workingDirectory project.file('run')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
-            // Demo mobs (Athenian, Spartan, Arpy) exist only in the library's own dev runs — see
-            // DeluxeLib.TEST_CONTENT. A published build registers none of them.
-            property 'deluxelib.testContent', 'true'
             mods {
                 "${mod_id}" {
                     source sourceSets.main
@@ -91,6 +88,22 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
     compileOnly 'org.jetbrains:annotations:24.0.0'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testCompileOnly 'org.jetbrains:annotations:24.0.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The test source set compiles and runs against the same classpath as main so it can name
+// Minecraft types (Vec3, FriendlyByteBuf, DamageSource) in signatures. It does NOT boot the game:
+// the suite only touches classes with no heavy static initialisation. LivingEntity is the line --
+// referencing the type is fine, loading it is not, so nothing here instantiates one.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'skipped', 'failed' }
 }
 
 mixin {
@@ -114,14 +127,6 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
-    // The demo mobs aren't registered in a published build (DeluxeLib.TEST_CONTENT), so their
-    // generated data must not ship either: forge:add_spawns fails to deserialize when the entity
-    // type it names doesn't exist, which would surface as a datapack error for every consumer.
-    // These files stay in src/generated/resources so the library's own dev runs still work.
-    exclude 'data/deluxelib/forge/biome_modifier/athenian.json'
-    exclude 'data/deluxelib/loot_tables/entities/athenian.json'
-    exclude 'data/deluxelib/loot_tables/entities/arpy.json'
-    exclude 'data/deluxelib/loot_tables/entities/spartan.json'
 
     manifest {
         attributes([
