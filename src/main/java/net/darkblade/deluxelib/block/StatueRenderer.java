@@ -66,7 +66,16 @@ public class StatueRenderer implements BlockEntityRenderer<StatueBlockEntity> {
 
         // entityCutout, not entitySolid: the latter ignores the texture's alpha, so transparent
         // pixels stored as black RGB would render as solid black instead of being discarded.
-        model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutout(config.texture())),
+        // NoCull, and this DIVERGES from 26.1, which culls here.
+        //
+        // A statue and its living counterpart are the same baked model drawn down two paths, and
+        // LivingEntityRenderer picks entityCutoutNoCull for the living one. Culling only the statue
+        // makes every zero-thickness box in the model vanish from one side — for the copper owl that
+        // is both wings, the tail, both eyes, both brows and both legs, so the statue loses its
+        // silhouette from the front while keeping it from behind.
+        //
+        // 26.1 has the same asymmetry; this is a fix, not a port artefact.
+        model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(config.texture())),
                 packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
         poseStack.popPose();
     }

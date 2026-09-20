@@ -45,7 +45,7 @@ public class StatueItemRenderer extends BlockEntityWithoutLevelRenderer {
                              @NotNull PoseStack poseStack, @NotNull MultiBufferSource buffer,
                              int packedLight, int packedOverlay) {
         this.model.applyRestingPose(this.config.restingPose());
-        this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutout(this.config.texture())),
+        this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(this.config.texture())),
                 packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
     }
 
