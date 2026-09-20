@@ -8,6 +8,7 @@ import net.darkblade.deluxelib.client.render.PerchPoseHandler;
 import net.darkblade.deluxelib.client.render.RiderPoseEvent;
 import net.darkblade.deluxelib.entity.perch.PerchPlacement;
 import net.darkblade.deluxelib.entity.perch.Perchable;
+import net.darkblade.deluxelib.mixin.client.LivingEntityRendererLayerAccessor;
 import net.darkblade.deluxelib.network.packet.DismountPerchServerPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -131,29 +132,18 @@ public final class PerchClient {
     }
 
     /**
-     * True only while {@link #renderPerched} is driving the renderer itself.
+     * Suppresses a perched entity's own independent render — {@link #onRenderLivingPost} is the only
+     * thing that draws it then, so without this it would appear twice (once trailing at its own
+     * entity position, once welded to the arm).
      *
-     * <p>Without it the perched entity cancels its own drawing. {@link #onRenderLivingPre} suppresses
-     * a perched entity's independent render so it does not appear twice — once trailing at its own
-     * position, once welded to the arm — and the deliberate draw goes through
-     * {@code EntityRenderer#render}, which on 1.20.1 fires {@code RenderLivingEvent.Pre} again. The
-     * suppression then eats the only render that was supposed to happen and the entity vanishes
-     * entirely, in both third and first person.
-     *
-     * <p>26.1 never meets this: it hands the perched entity to {@code submitRider}, which enqueues
-     * geometry without going back through the render event at all. This flag is what stands in for
-     * that on a branch where the only way to draw an entity is the event-firing path.
-     *
-     * <p>Client render thread only, so a plain boolean is enough.
+     * <p>This cancel used to need a re-entrancy guard, because the deliberate draw went back through
+     * {@code EntityRenderer#render} and re-fired this very event, eating the render it was meant to
+     * produce. {@link #renderPerchedModelOnly} draws the model itself now and never touches the
+     * event, so the guard is gone.
      */
-    private static boolean drawingPerched;
-
-    /** Suppresses a perched entity's own independent render — {@link #onRenderLivingPost} is the only
-     * thing that draws it then, so without this it would appear twice (once trailing at its own entity
-     * position, once welded to the arm). */
     @SubscribeEvent
     public static void onRenderLivingPre(RenderLivingEvent.Pre<?, ?> event) {
-        if (!drawingPerched && isPerchedEntity(event.getEntity())) {
+        if (isPerchedEntity(event.getEntity())) {
             event.setCanceled(true);
         }
     }
@@ -193,28 +183,23 @@ public final class PerchClient {
                 placement.height(),
                 -sin * placement.side() + cos * placement.forward());
 
-        // ── Transform decision that DIFFERS from 26.1. The facing is STILL UNVERIFIED. ──
+        // Face the same way the host does — vanilla's own body-yaw convention from setupRotations.
+        // This is 26.1's formula verbatim, and it is correct here for the same reason it is there:
+        // nothing downstream rotates the model any more.
         //
-        // Phase 2b-1 brought the owl and got this path drawing, which it previously was not: the
-        // perched entity used to cancel its own render (see drawingPerched). So the entity is now
-        // visible in third person and the question this comment asks can finally be looked at —
-        // but nobody has looked yet. What is confirmed is that something draws, in the right place,
-        // at the right size. Whether it FACES the right way is the open part.
-        // 26.1 hands off to submitRider, which deliberately skips setupRotations, and faces the
-        // perched entity by the HOST's body yaw. 1.20.1 has no such shortcut: EntityRenderer#render
-        // always runs setupRotations and applies the PERCHED entity's own yBodyRot. Rotating by
-        // (hostYaw - perchedYaw) cancels that out so the net facing matches 26.1's.
-        //
-        // If the perched entity faces the wrong way in game, this line is the first suspect. The
-        // alternative reading is to drop the counter-rotation entirely and let it face wherever its
-        // own body yaw points — arguably better for a bird that can look around, and one line away.
-        float perchedBodyRot = Mth.rotLerp(partialTick, perched.yBodyRotO, perched.yBodyRot);
-        poseStack.mulPose(Axis.YP.rotationDegrees(bodyRot - perchedBodyRot));
+        // It was not always. While this path went through EntityRenderer#render, that call applied
+        // the PERCHED entity's own yaw via setupRotations, and a counter-rotation of
+        // (hostYaw - perchedYaw) existed to cancel it back out. Drawing the model directly removed
+        // the rotation being cancelled, so the compensation had to go with it. That counter-rotation
+        // is the "unverified transform decision" phase 1 flagged; it turned out to be a symptom of
+        // using the wrong draw call, not a facing choice worth keeping.
+        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
 
         float scale = placement.modelScale();
         poseStack.scale(scale, scale, scale);
 
-        renderPerched(perched, partialTick, poseStack, event.getMultiBufferSource(), event.getPackedLight());
+        renderPerchedModelOnly(perched, partialTick, poseStack, event.getMultiBufferSource(),
+                event.getPackedLight());
         poseStack.popPose();
     }
 
@@ -278,24 +263,6 @@ public final class PerchClient {
      * undoing the first flip here the two cancel and the entity draws net-unflipped: upside down and
      * mirrored. Same reasoning {@code RiderPassengerLayer} documents on this branch.
      */
-    private static void renderPerched(@NotNull LivingEntity perched, float partialTick,
-                                      @NotNull PoseStack poseStack, @NotNull MultiBufferSource buffer,
-                                      int packedLight) {
-        EntityRenderer<? super LivingEntity> renderer =
-                Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(perched);
-        poseStack.pushPose();
-        poseStack.scale(-1.0F, -1.0F, 1.0F);
-        drawingPerched = true;
-        try {
-            renderer.render(perched, 0.0F, partialTick, poseStack, buffer, packedLight);
-        } catch (Throwable t) {
-            LOGGER.error("Failed to render perched entity {}", perched, t);
-        } finally {
-            drawingPerched = false;
-            poseStack.popPose();
-        }
-    }
-
     /**
      * Draws a perched entity's model and nothing else — the 1.20.1 stand-in for 26.1's
      * {@code RiderPassengerLayer.submitRider}.
@@ -345,6 +312,15 @@ public final class PerchClient {
             poseStack.scale(-1.0F, -1.0F, 1.0F);
             model.renderToBuffer(poseStack, buffer.getBuffer(renderType), packedLight,
                     OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+
+            // Layers live in the same model space, immediately after the model — the order vanilla
+            // uses. Without them a perched creature loses its armour, its held items and any
+            // emissive overlay; the copper owl's eyes would simply go out.
+            for (Object raw : ((LivingEntityRendererLayerAccessor<?, ?>) renderer).deluxelib$layers()) {
+                ((net.minecraft.client.renderer.entity.layers.RenderLayer) raw).render(
+                        poseStack, buffer, packedLight, perched,
+                        0.0F, 0.0F, partialTick, ageInTicks, netHeadYaw, headPitch);
+            }
             poseStack.popPose();
         } catch (Throwable t) {
             LOGGER.error("Failed to render perched entity {} in first person", perched, t);
