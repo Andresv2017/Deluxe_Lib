@@ -1,5 +1,6 @@
 package net.darkblade.deluxelib.combat;
 
+import net.darkblade.deluxelib.vfx.ParticleFx;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -67,9 +68,6 @@ public final class AttackHitbox {
         if (shape instanceof AttackShape.Sphere s) {
             ring(level, p, origin, s.radius());
         } else if (shape instanceof AttackShape.Sector s) {
-            // Draw the actual wedge, not the full circle: the two radial edges (END_ROD) PLUS the
-            // curved arc that closes them at the radius (hit-colour), so the 120° boundary is
-            // unmistakable — anything outside that closed shape is a miss.
             sectorOutline(level, p, origin, facing, s.radius(), s.arcDegrees());
         } else if (shape instanceof AttackShape.Capsule c) {
             Vec3 f = new Vec3(facing.x, 0.0, facing.z).normalize();
@@ -79,6 +77,14 @@ public final class AttackHitbox {
             ring(level, p, end, c.radius());
         } else if (shape instanceof AttackShape.Box b) {
             boxOutline(level, p, origin, facing, b.length(), b.halfWidth());
+        } else if (shape instanceof AttackShape.Box3D b) {
+            boxOutline3D(level, p, origin, facing, b.length(), b.halfWidth(), b.halfHeight());
+        } else if (shape instanceof AttackShape.Beam beam) {
+            Vec3 dir = facing.normalize();
+            Vec3 end = origin.add(dir.scale(beam.length()));
+            line(level, p, origin, end);
+            ring(level, p, origin, beam.radius());
+            ring(level, p, end, beam.radius());
         }
     }
 
@@ -100,22 +106,47 @@ public final class AttackHitbox {
         line(level, p, farLeft, nearLeft);
     }
 
-    private static void ring(@NotNull ServerLevel level, @NotNull ParticleOptions p, @NotNull Vec3 center, float radius) {
-        int segments = Math.max(12, (int) (radius * 16));
-        for (int i = 0; i < segments; i++) {
-            double a = (Math.PI * 2 * i) / segments;
-            level.sendParticles(p, center.x + Math.cos(a) * radius, center.y, center.z + Math.sin(a) * radius,
-                    1, 0.0, 0.0, 0.0, 0.0);
+    /** Draws the closed wireframe cuboid: near rectangle, far rectangle, and the four edges joining
+     *  them — the 3D counterpart to {@link #boxOutline}, using the exact same forward/right/up basis
+     *  {@link AttackShape.Box3D#contains} tests against. */
+    private static void boxOutline3D(@NotNull ServerLevel level, @NotNull ParticleOptions p, @NotNull Vec3 origin,
+                                     @NotNull Vec3 facing, float length, float halfWidth, float halfHeight) {
+        Vec3 f = AttackShape.Box3D.normalizedOrForward(facing);
+        Vec3 right = AttackShape.Box3D.rightOf(f);
+        Vec3 up = f.cross(right).normalize();
+
+        Vec3[] near = new Vec3[4];
+        Vec3[] far = new Vec3[4];
+        int i = 0;
+        for (float ws : new float[]{-halfWidth, halfWidth}) {
+            for (float hs : new float[]{-halfHeight, halfHeight}) {
+                Vec3 corner = origin.add(right.scale(ws)).add(up.scale(hs));
+                near[i] = corner;
+                far[i] = corner.add(f.scale(length));
+                i++;
+            }
+        }
+        // near = [(-w,-h), (-w,+h), (+w,-h), (+w,+h)] — rectangle edges connect indices 0-1, 1-3,
+        // 3-2, 2-0 (walking the corners around the loop rather than in storage order).
+        int[] loop = {0, 1, 3, 2, 0};
+        for (int e = 0; e < loop.length - 1; e++) {
+            line(level, p, near[loop[e]], near[loop[e + 1]]);
+            line(level, p, far[loop[e]], far[loop[e + 1]]);
+        }
+        for (int c = 0; c < 4; c++) {
+            line(level, p, near[c], far[c]);
         }
     }
 
-    /** Draws the closed wedge: two straight radial edges plus the curved arc joining their tips. */
+    private static void ring(@NotNull ServerLevel level, @NotNull ParticleOptions p, @NotNull Vec3 center, float radius) {
+        ParticleFx.ring(level, p, center, radius);
+    }
+
     private static void sectorOutline(@NotNull ServerLevel level, @NotNull ParticleOptions arcParticle,
                                       @NotNull Vec3 origin, @NotNull Vec3 facing, float radius, float arcDegrees) {
         Vec3 f = new Vec3(facing.x, 0.0, facing.z).normalize();
         float half = arcDegrees / 2.0F;
 
-        // Straight radial edges from the origin out to the arc.
         for (float sign : new float[]{-1.0F, 1.0F}) {
             Vec3 edge = f.yRot((float) Math.toRadians(half * sign));
             for (float d = 0.5F; d <= radius; d += 0.5F) {
@@ -124,22 +155,15 @@ public final class AttackHitbox {
             }
         }
 
-        // Curved arc closing the two edges at the radius, sampled every ~8° so the boundary reads
-        // as a continuous edge rather than the full circle.
         int steps = Math.max(2, (int) (arcDegrees / 8.0F));
         for (int i = 0; i <= steps; i++) {
             float deg = -half + (arcDegrees * i) / steps;
             Vec3 pt = origin.add(f.yRot((float) Math.toRadians(deg)).scale(radius));
-            level.sendParticles(arcParticle, pt.x, pt.y, pt.z, 1, 0.0, 0.0, 0.0, 0.0);
+            ParticleFx.at(level, arcParticle, pt);
         }
     }
 
     private static void line(@NotNull ServerLevel level, @NotNull ParticleOptions p, @NotNull Vec3 a, @NotNull Vec3 b) {
-        double len = a.distanceTo(b);
-        int steps = Math.max(2, (int) (len * 4));
-        for (int i = 0; i <= steps; i++) {
-            Vec3 pt = a.lerp(b, (double) i / steps);
-            level.sendParticles(p, pt.x, pt.y, pt.z, 1, 0.0, 0.0, 0.0, 0.0);
-        }
+        ParticleFx.beam(level, p, a, b, 0.25);
     }
 }
