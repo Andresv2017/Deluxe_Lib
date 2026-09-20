@@ -407,6 +407,18 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
     protected double getWanderHorizontalRadius() { return 20.0; }
     /** Ticks the creature rests on the ground before attempting takeoff. */
     protected int computeGroundRestTicks() { return 80 + this.random.nextInt(80); }
+
+    /**
+     * Veto on taking off at all, checked every time the take-off goal asks to run.
+     *
+     * <p>Distinct from {@code computeGroundRestTicks}, which only says how long to wait: this says
+     * "not yet, regardless of the timer". The case it exists for is a creature that should sit at
+     * its nest until something happens — a player coming close, or a target appearing.
+     *
+     * <p>Missed by the 1.20.1 port until the arpy, the first consumer to override it, failed to
+     * compile against a base class that no longer declared it.
+     */
+    protected boolean shouldStayGrounded() { return false; }
     /** Maximum ticks in the air before initiating landing. */
     protected int computeMaxFlightTicks() { return 200 + this.random.nextInt(200); }
     /** Descent speed in blocks/tick applied during the landing approach. */
@@ -757,7 +769,8 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            return !isFlying() && !isTakingOff() && !isLanding() && groundRestTimer <= 0;
+            return !isFlying() && !isTakingOff() && !isLanding() && groundRestTimer <= 0
+                    && !shouldStayGrounded();
         }
 
         @Override
