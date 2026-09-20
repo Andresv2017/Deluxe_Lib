@@ -222,6 +222,11 @@ public final class PerchClient {
                                                       int packedLight,
                                                       float partialTick,
                                                       @NotNull HumanoidArm arm) {
+        // TEMPORAL: decir por que sale esta ruta. Retirar cuando este resuelto.
+        if (DEBUG_FP && Minecraft.getInstance().level != null
+                && Minecraft.getInstance().level.getGameTime() % 40 == 0) {
+            LOGGER.info("[perch-fp] alcanzado, arm={}", arm);
+        }
         if (arm != HumanoidArm.RIGHT) {
             return;   // the falconry pose only ever raises the RIGHT arm
         }
@@ -231,15 +236,20 @@ public final class PerchClient {
             return;
         }
         int perchedId = perchedEntityIdFor(player.getId());
+        boolean trace = DEBUG_FP && mc.level.getGameTime() % 40 == 0;
         if (perchedId == -1) {
+            if (trace) LOGGER.info("[perch-fp] sale: no hay nada posado");
             return;
         }
         if (!(mc.level.getEntity(perchedId) instanceof Perchable perchable)) {
+            if (trace) LOGGER.info("[perch-fp] sale: la entidad {} no es Perchable", perchedId);
             return;
         }
         if (!perchable.renderPerchedInFirstPerson()) {
+            if (trace) LOGGER.info("[perch-fp] sale: renderPerchedInFirstPerson() es false");
             return;   // perched somewhere the first-person hand chain cannot represent
         }
+        if (trace) LOGGER.info("[perch-fp] DIBUJA la entidad {}", perchedId);
         LivingEntity perched = perchable.asEntity();
         PerchPlacement placement = perchable.perchPlacement();
 
@@ -335,6 +345,8 @@ public final class PerchClient {
         }
         return mc.level.getEntity(entityId) instanceof Perchable perchable ? perchable.perchPlacement() : null;
     }
+
+    public static final boolean DEBUG_FP = true;
 
     private PerchClient() {}
 }

@@ -159,6 +159,66 @@ public final class PossessionClient {
                         player.getXRot()));
     }
 
+    /**
+     * Writes the player's look onto the possessed entity, once per frame, before the camera is set
+     * up. <b>This is what keeps the possessed creature in frame.</b>
+     *
+     * <p>{@code Camera.setup} builds the shot in this order: it reads the rotation off the
+     * <em>camera entity</em>, puts the camera at its eyes, and then offsets it <em>backwards along
+     * that rotation</em>. Forge fires {@link ViewportEvent.ComputeCameraAngles} afterwards, and that
+     * event exposes only yaw/pitch/roll — it can change where the camera looks, never where it is.
+     *
+     * <p>So overriding the angle alone is not enough: the camera sits behind the <em>entity's</em>
+     * rotation, which arrives from the server a tick late and byte-quantised, while looking along
+     * the <em>player's</em>. Hold the mouse still and they agree; turn, and they diverge — the
+     * creature slides out of shot, the faster the worse.
+     *
+     * <p>Two details make this work, and both were learned the hard way on this branch before:
+     *
+     * <ul>
+     *   <li><b>The {@code O} fields are written too.</b> {@code getViewYRot(pt)} returns
+     *       {@code lerp(pt, yRotO, yRot)}; writing only the current value lets the lerp smear back
+     *       toward the stale server one, which is the jitter that got this technique discarded
+     *       once already.</li>
+     *   <li><b>{@code RenderTickEvent} at {@code START}, not {@code ClientTickEvent}.</b> That point
+     *       in {@code Minecraft.runTick} falls after {@code mouseHandler.turnPlayer()} has applied
+     *       this frame's mouse movement and before {@code gameRenderer.render()}. A per-tick write
+     *       would trail the mouse by up to a whole tick, and {@code renderTickTime} is the same
+     *       partial tick the renderer uses, so entity and camera agree to the frame.</li>
+     * </ul>
+     *
+     * <p>26.1 needs none of this and has no counterpart: this is a 1.20.1-specific fix that this
+     * library had already found once, for the arpy, and lost when possession was generalised.
+     */
+    @SubscribeEvent
+    public static void onRenderTickStart(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START || possessedEntity == null) {
+            return;
+        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) {
+            return;
+        }
+        LivingEntity possessed = possessedEntity.asEntity();
+        float pt = event.renderTickTime;
+        float yaw = player.getViewYRot(pt);
+        float pitch = player.getViewXRot(pt);
+        possessed.setYRot(yaw);
+        possessed.yRotO = yaw;
+        possessed.setXRot(pitch);
+        possessed.xRotO = pitch;
+        // Body and head too, or the model twists against the flight direction.
+        possessed.yBodyRot = yaw;
+        possessed.yBodyRotO = yaw;
+        possessed.yHeadRot = yaw;
+        possessed.yHeadRotO = yaw;
+    }
+
+    /**
+     * With the rotation prediction above in place this writes the same value the camera already
+     * computed, so it is insurance rather than the fix: it keeps the final angle at full float
+     * precision regardless of what the entity's byte-quantised rotation rounded to.
+     */
     @SubscribeEvent
     public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         if (possessedEntity == null) {
