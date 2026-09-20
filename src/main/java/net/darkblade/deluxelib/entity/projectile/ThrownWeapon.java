@@ -67,6 +67,18 @@ public abstract class ThrownWeapon extends AbstractArrow {
         this.knockbackStrength = knockback;
     }
 
+    /**
+     * Whether the weapon in flight draws the enchantment foil, mirroring {@code ThrownTrident#isFoil()}.
+     *
+     * <p>26.1 reads this off {@code getPickupItemStackOrigin()}, the stack its {@link AbstractArrow}
+     * keeps from the throw. 1.20.1's does not keep one -- the pickup stack comes from the abstract
+     * {@code getPickupItem()} instead -- so the renderer asks the entity, exactly as vanilla's
+     * trident renderer does.
+     */
+    public boolean isFoil() {
+        return this.getPickupItem().hasFoil();
+    }
+
     /** Damage dealt on a direct hit. See the class javadoc for why this isn't {@code baseDamage}. */
     protected abstract float thrownDamage();
 

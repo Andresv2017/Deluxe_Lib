@@ -5,7 +5,10 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "deluxelib.refmap.json",
   "mixins": [],
-  "client": [],
+  "client": [
+    "client.CameraInvoker",
+    "client.RiderRotationsMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
