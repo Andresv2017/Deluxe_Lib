@@ -193,10 +193,13 @@ public final class PerchClient {
                 placement.height(),
                 -sin * placement.side() + cos * placement.forward());
 
-        // ── Transform decision that DIFFERS from 26.1. STILL UNVERIFIED — needs phase 2b. ──
+        // ── Transform decision that DIFFERS from 26.1. The facing is STILL UNVERIFIED. ──
         //
-        // Phase 2a shipped two mobs and neither perches, so nothing exercised this path. The check
-        // needs the owl.
+        // Phase 2b-1 brought the owl and got this path drawing, which it previously was not: the
+        // perched entity used to cancel its own render (see drawingPerched). So the entity is now
+        // visible in third person and the question this comment asks can finally be looked at —
+        // but nobody has looked yet. What is confirmed is that something draws, in the right place,
+        // at the right size. Whether it FACES the right way is the open part.
         // 26.1 hands off to submitRider, which deliberately skips setupRotations, and faces the
         // perched entity by the HOST's body yaw. 1.20.1 has no such shortcut: EntityRenderer#render
         // always runs setupRotations and applies the PERCHED entity's own yBodyRot. Rotating by
