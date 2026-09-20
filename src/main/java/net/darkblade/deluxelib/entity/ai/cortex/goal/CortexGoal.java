@@ -1,7 +1,7 @@
 package net.darkblade.deluxelib.entity.ai.cortex.goal;
 
 import net.darkblade.deluxelib.entity.ai.cortex.Cortex;
-import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
+import net.darkblade.deluxelib.entity.ai.cortex.CortexState;
 import net.minecraft.world.entity.ai.goal.Goal;
 
 import java.util.EnumSet;
@@ -12,7 +12,7 @@ import java.util.EnumSet;
  * @param <E> entity type
  * @param <S> state enum type
  */
-public class CortexGoal<E, S extends Enum<S> & StateEnum> extends Goal {
+public class CortexGoal<E, S extends Enum<S> & CortexState> extends Goal {
 
     private final E entity;
     private final Cortex<E, S> cortex;
@@ -30,12 +30,12 @@ public class CortexGoal<E, S extends Enum<S> & StateEnum> extends Goal {
 
     @Override
     public void start() {
-        cortex.start(entity);
+        cortex.engage(entity);
     }
 
     @Override
     public void stop() {
-        cortex.stop(entity);
+        cortex.disengage(entity);
     }
 
     @Override

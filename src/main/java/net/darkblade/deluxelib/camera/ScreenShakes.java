@@ -53,7 +53,8 @@ public final class ScreenShakes {
     }
 
     public static void play(@NotNull ServerLevel level, @NotNull ShakeProfile profile, boolean replace) {
-        net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket.sendAround(level, profile, replace);
+        // TAREA 14: descomentar al portar CameraShakeClientboundPacket.
+        // net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket.sendAround(level, profile, replace);
     }
 
     public static void play(@NotNull ServerPlayer player, @NotNull ShakeProfile profile) {
@@ -61,7 +62,8 @@ public final class ScreenShakes {
     }
 
     public static void play(@NotNull ServerPlayer player, @NotNull ShakeProfile profile, boolean replace) {
-        net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket.sendTo(player, profile, replace);
+        // TAREA 14: descomentar al portar CameraShakeClientboundPacket.
+        // net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket.sendTo(player, profile, replace);
     }
 
     /** Fires a registered shake by name. */

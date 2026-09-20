@@ -1,459 +1,278 @@
 package net.darkblade.deluxelib.entity.ai.cortex;
 
-import net.darkblade.deluxelib.entity.ai.cortex.behavior.Behavior;
-import net.darkblade.deluxelib.entity.ai.cortex.behavior.BehaviorContext;
-import net.darkblade.deluxelib.entity.ai.cortex.target.Targeting;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import it.unimi.dsi.fastutil.ints.IntSet;
+import net.darkblade.deluxelib.entity.ai.cortex.routine.Routine;
+import net.darkblade.deluxelib.entity.ai.cortex.sense.Sense;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
 
 /**
- * Generic finite-state machine ("combat brain") for entity AI.
+ * Máquina de estados finita para IA de entidades: el "cerebro de combate".
  *
- * <p>Maps state ids (from {@link StateEnum}) to {@link Behavior} instances. Each tick the active
- * behavior is updated and may request a transition by returning a target state id. Transitions
- * can also be requested asynchronously via a priority queue ({@link #requestTransition}).</p>
+ * <p>Asocia cada constante de un enum de estados a una {@link Routine}. Cada tick corre la rutina
+ * activa, que puede pedir un cambio devolviendo otro estado. Los cambios también pueden llegar de
+ * fuera del tick — daño, reflejos, {@link #queueSwitch} — y esos pasan por una cola FIFO que se
+ * drena al final del tick: gana la primera petición que la rutina activa acepta.</p>
  *
- * <h4>Transition model</h4>
- * <p>By default, all transitions are allowed. Use {@link Builder#blockTransition} to
- * blacklist specific pairs that should never happen.</p>
+ * <h4>Orden de un tick</h4>
+ * <ol>
+ *   <li>{@link Sense#update} — percepción</li>
+ *   <li>{@link Reflex#check} — reglas transversales</li>
+ *   <li>{@link Routine#run}</li>
+ *   <li>drenaje de la cola de transiciones</li>
+ * </ol>
  *
- * <h4>Global rules</h4>
- * <p>{@link GlobalRule}s are evaluated every tick <b>before</b> the active behavior. They let you
- * express cross-state conditions ("explode below 20% HP" for example) once instead of duplicating the check
- * in every behavior.</p>
+ * <p>Por defecto toda transición está permitida; {@link CortexBuilder#deny} pone en lista negra las
+ * que nunca deben ocurrir.</p>
  *
- * <p>Use {@link #builder(Enum)} to construct instances.</p>
+ * <p>Se construye con {@link #builder(Enum)}.</p>
  *
- * @param <E> entity type
- * @param <S> state enum type (must implement {@link StateEnum})
+ * @param <E> tipo de la entidad
+ * @param <S> enum de estados
  */
-public class Cortex<E, S extends Enum<S> & StateEnum> {
+public class Cortex<E, S extends Enum<S> & CortexState> {
 
-    private final Int2ObjectMap<Behavior<E, S>> behaviors;
-    private final Map<Integer, IntSet> blockedTransitions;
-    private final List<GlobalRule<E>> globalRules;
-    private final S[] stateValues;
-    private final BehaviorContext context = new BehaviorContext();
-    private final Queue<StateTransition> transitionQueue = new LinkedList<>();
-
-    private Behavior<E, S> currentBehavior;
-
-    private int currentStateId;
-    private int ticksInState;
-    private boolean firstTick;
-    private float lastDamageAmount;
+    private final EnumMap<S, Routine<E, S>> routines;
+    private final EnumMap<S, EnumSet<S>> denied;
+    private final List<Reflex<E, S>> reflexes;
+    private final S[] states;
 
     @Nullable
-    private final Targeting<? super E> targeting;
+    private final Sense<? super E> sense;
 
-    private Cortex(Builder<E, S> builder) {
-        this.behaviors = builder.behaviors;
-        this.blockedTransitions = builder.blockedTransitions;
-        this.globalRules = builder.globalRules;
-        this.targeting = builder.targeting;
-        this.currentStateId = builder.initialState.id();
-        this.stateValues = builder.initialState.getDeclaringClass().getEnumConstants();
-        this.ticksInState = 0;
-        this.firstTick = true;
+    private final Blackboard blackboard = new Blackboard();
+    private final Deque<S> pending = new ArrayDeque<>();
+
+    private S activeState;
+    private Routine<E, S> activeRoutine;
+    private int stateAge;
+    private float lastDamage;
+
+    Cortex(CortexBuilder<E, S> builder) {
+        this.routines = builder.routines;
+        this.denied = builder.denied;
+        this.reflexes = builder.reflexes;
+        this.sense = builder.sense;
+        this.activeState = builder.initialState;
+        this.states = builder.initialState.getDeclaringClass().getEnumConstants();
+        this.stateAge = 0;
     }
 
-    public static <E, S extends Enum<S> & StateEnum> Builder<E, S> builder(S initialState) {
-        return new Builder<>(initialState);
+    public static <E, S extends Enum<S> & CortexState> CortexBuilder<E, S> builder(S initialState) {
+        return new CortexBuilder<>(initialState);
+    }
+
+    /** Arranca el cortex en su estado inicial. */
+    public void engage(E entity) {
+        this.activeRoutine = this.routines.get(this.activeState);
+        if (this.activeRoutine == null) {
+            throw new IllegalStateException(String.format(
+                    "[DeluxeLib] El estado inicial '%s' no tiene rutina asociada. Registrados: %s",
+                    this.activeState.name(), this.routines.keySet()));
+        }
+
+        this.stateAge = 0;
+        this.blackboard.setStateAge(0);
+        this.blackboard.setInterrupted(false);
+
+        if (this.sense != null) {
+            this.sense.attach(entity);
+        }
+
+        this.activeRoutine.enter(entity, this.blackboard);
+    }
+
+    /** Para el cortex y saca a la rutina activa. */
+    public void disengage(E entity) {
+        if (this.activeRoutine != null) {
+            this.activeRoutine.exit(entity, this.blackboard, false);
+        }
+
+        if (this.sense != null) {
+            this.sense.detach(entity);
+        }
     }
 
     /**
-     * Initializes the cortex in its initial state
-     */
-    public void start(E entity) {
-        currentBehavior = behaviors.get(currentStateId);
-        if (currentBehavior == null) {
-            throw new IllegalStateException(
-                    String.format("[DeluxeLib] No behavior registered for initial state id %d. Registered: %s", currentStateId, behaviors.keySet())
-            );
-
-        }
-
-        ticksInState = 0;
-        firstTick = true;
-        context.clearTransient();
-        context.setTicksInState(ticksInState);
-        context.setInterrupted(false);
-
-        if (targeting != null) {
-            targeting.onStart(entity);
-        }
-
-        currentBehavior.onEnter(entity, context);
-    }
-
-    /**
-     * Stops the cortex and exits the current working behavior
-     */
-    public void stop(E entity) {
-        if (currentBehavior != null) {
-            currentBehavior.onExit(entity, context, false);
-        }
-
-        if (targeting != null) {
-            targeting.onStop(entity);
-        }
-
-    }
-
-    /**
-     * Ticks the current cortex (this method, along with {@link #start} and {@link #stop} must be called for the cortex to work). The helper
-     * goal class {@link net.darkblade.deluxelib.entity.ai.cortex.goal.CortexGoal} does this job automatically.
+     * Avanza un tick. Junto con {@link #engage} y {@link #disengage} hay que llamarlo para que
+     * esto funcione; {@link net.darkblade.deluxelib.entity.ai.cortex.goal.CortexGoal} lo hace solo.
      */
     public void tick(E entity) {
-        if (currentBehavior == null) {
+        if (this.activeRoutine == null) {
             return;
         }
 
-        if (targeting != null) {
-            targeting.tick(entity);
+        if (this.sense != null) {
+            this.sense.update(entity);
         }
 
-        ticksInState++;
-        context.setTicksInState(ticksInState);
+        this.stateAge++;
+        this.blackboard.setStateAge(this.stateAge);
 
-        // Forces exit check during the current behavior
-        final Integer forcedExit = currentBehavior.shouldForceExit(entity, context);
-        if (forcedExit != null) {
-            transitionTo(entity, forcedExit, false);
+        runReflexes(entity);
+
+        final S next = this.activeRoutine.run(entity, this.blackboard);
+
+        if (next != null && next != this.activeState) {
+            switchTo(entity, next, false);
+        }
+
+        applyPending(entity);
+    }
+
+    /** Avisa de que la entidad recibió daño. */
+    public void signalDamage(E entity, @Nullable DamageSource source, float amount) {
+        if (this.activeRoutine == null) {
             return;
         }
 
-        // Global rules (evaluated before the behavior tick)
-        for (GlobalRule<E> rule : globalRules) {
-            final Integer ruleTarget = rule.evaluate(entity, context, currentStateId);
-            if (ruleTarget != null && ruleTarget != currentStateId) {
-                transitionQueue.add(new StateTransition(ruleTarget, true, TransitionPriority.HIGH));
+        this.lastDamage = amount;
+
+        if (this.sense != null) {
+            this.sense.onDamaged(entity, source, amount);
+        }
+
+        final S next = this.activeRoutine.onDamaged(entity, this.blackboard, amount);
+        if (next != null && next != this.activeState) {
+            this.pending.add(next);
+        }
+    }
+
+    /** Avisa de que la entidad murió. */
+    public void signalDeath(E entity) {
+        if (this.activeRoutine != null) {
+            this.activeRoutine.onDeath(entity, this.blackboard);
+        }
+    }
+
+    /** Avisa de que el objetivo cambió. */
+    public void signalTargetChange(E entity, @Nullable LivingEntity previous, @Nullable LivingEntity current) {
+        if (this.activeRoutine != null) {
+            this.activeRoutine.onTargetSwap(entity, this.blackboard, previous, current);
+        }
+    }
+
+    /** Avisa de que se aplicó un efecto a la entidad. */
+    public void signalEffect(E entity, @Nullable MobEffectInstance effect) {
+        if (this.activeRoutine != null) {
+            this.activeRoutine.onEffect(entity, this.blackboard, effect);
+        }
+    }
+
+    /** Encola una transición interrumpida, al final de la cola del tick. */
+    public void queueSwitch(S target) {
+        this.pending.add(target);
+    }
+
+    /** Reflejos, en orden de registro. El primero que devuelve algo gana y corta. */
+    private void runReflexes(E entity) {
+        for (final Reflex<E, S> reflex : this.reflexes) {
+            final S target = reflex.check(entity, this.blackboard, this.activeState);
+            if (target != null && target != this.activeState) {
+                this.pending.add(target);
                 break;
             }
-
         }
-
-        if (firstTick) {
-            currentBehavior.onFirstTick(entity, context);
-            firstTick = false;
-        }
-
-        final Integer nextStateId = currentBehavior.tick(entity, context);
-
-        currentBehavior.onTickEnd(entity, context);
-
-        // Direct transition requested by the behavior tick
-        if (nextStateId != null && nextStateId != currentStateId) {
-            transitionTo(entity, nextStateId, false);
-        }
-
-        processTransitionQueue(entity);
     }
 
-    /**
-     * Notifies the cortex that the entity in this context took damage
-     */
-    public void onDamaged(E entity, @Nullable DamageSource source, float amount) {
-        if (currentBehavior == null) {
-            return;
-        }
-
-        lastDamageAmount = amount;
-
-        if (targeting != null) {
-            targeting.onDamaged(entity, source, amount);
-        }
-
-        final Integer nextState = currentBehavior.onDamaged(entity, context, amount);
-        if (nextState != null && nextState != currentStateId) {
-            transitionQueue.add(new StateTransition(nextState, true, TransitionPriority.HIGH));
-        }
-
-    }
-
-    /**
-     * Notifies the cortex that the entity in this context died
-     */
-    public void onDeath(E entity) {
-        if (currentBehavior != null) {
-            currentBehavior.onDeath(entity, context);
-        }
-
-    }
-
-    /**
-     * Notifies the cortex that the target of the entity in this context has changed
-     */
-    public void onTargetChanged(E entity, @Nullable LivingEntity previousTarget, @Nullable LivingEntity newTarget) {
-        if (currentBehavior != null) {
-            currentBehavior.onTargetChanged(entity, context, previousTarget, newTarget);
-        }
-
-    }
-
-    /**
-     * Notifies the cortex that an effect has been applied to the entity in this context
-     */
-    public void onEffectAdded(E entity, @Nullable MobEffectInstance effectInstance) {
-        if (currentBehavior != null) {
-            currentBehavior.onEffectAdded(entity, context, effectInstance);
-        }
-
-    }
-
-    /**
-     * Enqueues a transition request with a given priority.
-     */
-    public void requestTransition(E entity, S targetState, TransitionPriority priority) {
-        transitionQueue.add(new StateTransition(targetState.id(), true, priority));
-    }
-
-    /**
-     * Sorts and processes the queued transitions by priority (highest first).
-     * The first transition that successfully applied wins, and the rest are discarded for this tick
-     */
-    private void processTransitionQueue(E entity) {
-        if (transitionQueue.isEmpty()) {
-            return;
-        }
-
-        final List<StateTransition> sorted = new ArrayList<>(transitionQueue);
-        sorted.sort(Comparator.comparingInt(stateTransition -> -stateTransition.priority.value));
-        transitionQueue.clear();
-
-        for (final StateTransition transition : sorted) {
-            if (attemptTransition(entity, transition)) {
+    /** Drena la cola en orden de llegada. La primera que se aplica gana; el resto se tira. */
+    private void applyPending(E entity) {
+        S target;
+        while ((target = this.pending.poll()) != null) {
+            if (tryApply(entity, target)) {
                 break;
             }
-
         }
 
+        this.pending.clear();
     }
 
-    /**
-     * Attempts to apply a queued transition, respecting the interruption rules applied
-     */
-    private boolean attemptTransition(E entity, StateTransition transition) {
-        if (transition.isInterrupt && !currentBehavior.canBeInterrupted(entity, context, transition.targetState)) {
+    /** Aplica una petición encolada respetando el super armor de la rutina activa. */
+    private boolean tryApply(E entity, S target) {
+        if (!this.activeRoutine.allowsInterrupt(entity, this.blackboard, target)) {
             return false;
         }
 
-        transitionTo(entity, transition.targetState, transition.isInterrupt);
+        switchTo(entity, target, true);
 
         return true;
     }
 
-    /**
-     * Performs an internal state transition and runs lifecycle hooks
-     */
-    private void transitionTo(E entity, int targetStateId, boolean isInterrupt) {
-        // Una transición al estado en el que ya se está no es una transición: ejecutar onExit y
-        // onEnter sobre el estado activo destruye lo que ese estado tenga a medias. El camino por
-        // reglas ya lo descartaba (nextStateId != currentStateId); el camino por requestTransition
-        // no, y esa asimetría era un generador de bugs — en el grimwool, un segundo golpe reentraba
-        // en WARY y su onExit borraba la amenaza que ese mismo golpe acababa de sellar.
-        // Las novedades viajan como datos: el llamante sella su dato y pide el estado, y si ya
-        // está en él basta con el dato refrescado.
-        if (targetStateId == currentStateId) {
+    /** Cambio de estado con sus hooks de ciclo de vida. */
+    private void switchTo(E entity, S target, boolean interrupt) {
+        final Routine<E, S> targetRoutine = this.routines.get(target);
+        if (targetRoutine == null) {
             return;
         }
 
-        final Behavior<E, S> targetBehavior = behaviors.get(targetStateId);
-        if (targetBehavior == null) {
+        if (isDenied(this.activeState, target)) {
             return;
         }
 
-        if (isTransitionBlocked(currentStateId, targetStateId)) {
-            return;
-        }
+        this.blackboard.setInterrupted(interrupt);
+        this.activeRoutine.exit(entity, this.blackboard, interrupt);
 
-        context.setPreviousState(currentStateId);
-        if (!targetBehavior.canStart(entity, context)) {
-            return;
-        }
+        final S previous = this.activeState;
 
-        // Exits the current behavior
-        context.setInterrupted(isInterrupt);
-        currentBehavior.onExit(entity, context, isInterrupt);
+        this.activeState = target;
+        this.activeRoutine = targetRoutine;
 
-        final int previousStateId = currentStateId;
+        this.stateAge = 0;
 
-        // Switches state
-        currentStateId = targetStateId;
-        currentBehavior = targetBehavior;
+        this.blackboard.setStateAge(0);
+        this.blackboard.setPriorState(previous.id());
+        // El estado nuevo arranca sin interrumpir: la bandera describía la salida anterior.
+        this.blackboard.setInterrupted(false);
 
-        // Resets per-state bookkeeping
-        ticksInState = 0;
-        firstTick = true;
-
-        context.clearTransient();
-
-        context.setTicksInState(ticksInState);
-        context.setPreviousState(previousStateId);
-
-        // The new state starts non-interrupted, as it applies to the exit transition
-        context.setInterrupted(false);
-
-        currentBehavior.onEnter(entity, context);
+        this.activeRoutine.enter(entity, this.blackboard);
     }
 
-    /**
-     * Returns {@code true} if this specific transition has been explicitly blocked
-     */
-    private boolean isTransitionBlocked(int fromState, int toState) {
-        final IntSet blocked = blockedTransitions.get(fromState);
-        return blocked != null && blocked.contains(toState);
+    private boolean isDenied(S from, S to) {
+        final EnumSet<S> blocked = this.denied.get(from);
+        return blocked != null && blocked.contains(to);
     }
 
-    /**
-     * Resolves an integer state id back to the typed enum constant
-     */
+    /** Resuelve un id de red al estado correspondiente. Solo para deserializar. */
     @Nullable
-    public S resolveState(int stateId) {
-        for (S state : stateValues) {
+    public S stateOf(int stateId) {
+        for (final S state : this.states) {
             if (state.id() == stateId) {
                 return state;
             }
-
         }
 
         return null;
     }
 
-    public int currentStateId() {
-        return currentStateId;
+    public S activeState() {
+        return this.activeState;
     }
 
-    @Nullable
-    public S currentState() {
-        return resolveState(currentStateId);
+    public int activeStateId() {
+        return this.activeState.id();
     }
 
-    public int ticksInState() {
-        return ticksInState;
+    public int stateAge() {
+        return this.stateAge;
     }
 
-    public BehaviorContext context() {
-        return context;
+    public Blackboard blackboard() {
+        return this.blackboard;
     }
 
-    public boolean isInState(S state) {
-        return currentStateId == state.id();
+    public boolean isActive(S state) {
+        return this.activeState == state;
     }
 
-    public float getLastDamageAmount() {
-        return lastDamageAmount;
-    }
-
-    /**
-     * Represents a transition request (usually enqueued by events)
-     */
-    private record StateTransition(
-            int targetState,
-            boolean isInterrupt,
-            TransitionPriority priority
-    ) {
-        ;;
-    }
-
-    public enum TransitionPriority {
-        LOW(0),
-        NORMAL(1),
-        HIGH(2),
-        CRITICAL(3);
-
-        final int value;
-
-        TransitionPriority(int value) {
-            this.value = value;
-        }
-
-    }
-
-    public static class Builder<E, S extends Enum<S> & StateEnum> {
-
-        private final S initialState;
-
-        private final Int2ObjectMap<Behavior<E, S>> behaviors = new Int2ObjectOpenHashMap<>();
-        private final Map<Integer, IntSet> blockedTransitions = new HashMap<>();
-        private final List<GlobalRule<E>> globalRules = new ArrayList<>();
-
-        @Nullable
-        private Targeting<? super E> targeting;
-
-        private Builder(S initialState) {
-            this.initialState = initialState;
-        }
-
-        /**
-         * Registers a behavior for a given state
-         */
-        public Builder<E, S> register(S state, Behavior<E, S> behavior) {
-            behaviors.put(state.id(), behavior);
-            return this;
-        }
-
-        /**
-         * Blocks a single directed transition, silently ignoring any attempt to go from {@code state} to {@code targetState}
-         */
-        public Builder<E, S> blockTransition(S state, S targetState) {
-            blockedTransitions.computeIfAbsent(state.id(), integer -> new IntOpenHashSet()).add(targetState.id());
-            return this;
-        }
-
-        /**
-         * Blocks multiple directed transitions from one state
-         */
-        @SafeVarargs
-        public final Builder<E, S> blockTransitions(S from, S... blocked) {
-            final IntSet set = blockedTransitions.computeIfAbsent(from.id(), integer -> new IntOpenHashSet());
-            for (final S state : blocked) {
-                set.add(state.id());
-            }
-
-            return this;
-        }
-
-        /**
-         * Adds a global rule evaluated every tick before the active behavior
-         */
-        public Builder<E, S> globalRule(GlobalRule<E> rule) {
-            globalRules.add(rule);
-            return this;
-        }
-
-        /**
-         * Sets the targeting system
-         */
-        public Builder<E, S> targeting(@Nullable Targeting<? super E> targeting) {
-            this.targeting = targeting;
-            return this;
-        }
-
-        /**
-         * Builds the cortex.
-         *
-         * @throws IllegalStateException if the initial state has no registered behavior
-         */
-        public Cortex<E, S> build() {
-            if (!behaviors.containsKey(initialState.id())) {
-                throw new IllegalStateException(
-                        String.format("[DeluxeLib] Initial state '%s' (id=%d) has no registered behavior", initialState.name(), initialState.id())
-                );
-
-            }
-
-            return new Cortex<>(this);
-        }
-
+    public float lastDamage() {
+        return this.lastDamage;
     }
 
 }

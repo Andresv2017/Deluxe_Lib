@@ -2,7 +2,7 @@ package net.darkblade.deluxelib.entity;
 
 import net.darkblade.deluxelib.anim.Animatable;
 import net.darkblade.deluxelib.entity.ai.cortex.Cortex;
-import net.darkblade.deluxelib.entity.ai.cortex.StateEnum;
+import net.darkblade.deluxelib.entity.ai.cortex.CortexState;
 import net.darkblade.deluxelib.entity.ai.cortex.goal.CortexGoal;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -36,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  * @param <E> the concrete entity type (self-referential)
  * @param <S> state enum type
  */
-public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enum<S> & StateEnum> extends PathfinderMob implements Enemy {
+public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enum<S> & CortexState> extends PathfinderMob implements Enemy {
 
     private static final EntityDataAccessor<Integer> CURRENT_STATE =
             SynchedEntityData.defineId(CortexMonster.class, EntityDataSerializers.INT);
@@ -107,7 +107,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
         super.tick();
         if (!level().isClientSide) {
             if (this.cortex != null) {
-                this.getEntityData().set(CURRENT_STATE, this.cortex.currentStateId());
+                this.getEntityData().set(CURRENT_STATE, this.cortex.activeStateId());
             }
             boolean moving = this.movementHysteresis.tick(
                     this.getDeltaMovement().horizontalDistanceSqr() > 2.5E-7);
@@ -132,7 +132,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
         if (this.cortex == null) {
             return defaultState();
         }
-        final S state = this.cortex.currentState();
+        final S state = this.cortex.activeState();
         return state != null ? state : defaultState();
     }
 
@@ -169,7 +169,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
         final boolean wasHurt = super.hurt(source, amount);
 
         if (wasHurt && !level().isClientSide && this.cortex != null) {
-            this.cortex.onDamaged(typedSelf(), source, amount);
+            this.cortex.signalDamage(typedSelf(), source, amount);
         }
 
         return wasHurt;
@@ -178,7 +178,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
     @Override
     public void die(@NotNull DamageSource damageSource) {
         if (!level().isClientSide && this.cortex != null) {
-            this.cortex.onDeath(typedSelf());
+            this.cortex.signalDeath(typedSelf());
         }
         super.die(damageSource);
     }
@@ -201,7 +201,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
         super.setTarget(target);
 
         if (!level().isClientSide && this.cortex != null) {
-            this.cortex.onTargetChanged(typedSelf(), previous, target);
+            this.cortex.signalTargetChange(typedSelf(), previous, target);
         }
     }
 
@@ -210,7 +210,7 @@ public abstract class CortexMonster<E extends CortexMonster<E, S>, S extends Enu
         super.onEffectAdded(effectInstance, source);
 
         if (!level().isClientSide && this.cortex != null) {
-            this.cortex.onEffectAdded(typedSelf(), effectInstance);
+            this.cortex.signalEffect(typedSelf(), effectInstance);
         }
     }
 
