@@ -195,6 +195,9 @@ public final class PerchClient {
         // using the wrong draw call, not a facing choice worth keeping.
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
 
+        // Into model space (Y down), which is what entity models are authored in. Third person
+        // only — see renderPerchedModelOnly's javadoc for why first person must not do this.
+        poseStack.scale(-1.0F, -1.0F, 1.0F);
         float scale = placement.modelScale();
         poseStack.scale(scale, scale, scale);
 
@@ -222,11 +225,6 @@ public final class PerchClient {
                                                       int packedLight,
                                                       float partialTick,
                                                       @NotNull HumanoidArm arm) {
-        // TEMPORAL: decir por que sale esta ruta. Retirar cuando este resuelto.
-        if (DEBUG_FP && Minecraft.getInstance().level != null
-                && Minecraft.getInstance().level.getGameTime() % 40 == 0) {
-            LOGGER.info("[perch-fp] alcanzado, arm={}", arm);
-        }
         if (arm != HumanoidArm.RIGHT) {
             return;   // the falconry pose only ever raises the RIGHT arm
         }
@@ -236,20 +234,15 @@ public final class PerchClient {
             return;
         }
         int perchedId = perchedEntityIdFor(player.getId());
-        boolean trace = DEBUG_FP && mc.level.getGameTime() % 40 == 0;
         if (perchedId == -1) {
-            if (trace) LOGGER.info("[perch-fp] sale: no hay nada posado");
             return;
         }
         if (!(mc.level.getEntity(perchedId) instanceof Perchable perchable)) {
-            if (trace) LOGGER.info("[perch-fp] sale: la entidad {} no es Perchable", perchedId);
             return;
         }
         if (!perchable.renderPerchedInFirstPerson()) {
-            if (trace) LOGGER.info("[perch-fp] sale: renderPerchedInFirstPerson() es false");
             return;   // perched somewhere the first-person hand chain cannot represent
         }
-        if (trace) LOGGER.info("[perch-fp] DIBUJA la entidad {}", perchedId);
         LivingEntity perched = perchable.asEntity();
         PerchPlacement placement = perchable.perchPlacement();
 
@@ -274,22 +267,27 @@ public final class PerchClient {
      * mirrored. Same reasoning {@code RiderPassengerLayer} documents on this branch.
      */
     /**
-     * Draws a perched entity's model and nothing else — the 1.20.1 stand-in for 26.1's
-     * {@code RiderPassengerLayer.submitRider}.
+     * Draws a perched entity — model then layers — without going through its renderer. The 1.20.1
+     * stand-in for 26.1's {@code RiderPassengerLayer.submitRider}, and used by both views.
      *
-     * <p><b>Why this exists instead of just calling the renderer.</b> {@code submitRider} hands the
-     * model straight to the collector: no {@code setupRotations}, no shrink, no
-     * {@code translate(0, -1.501, 0)}. {@code EntityRenderer#render} does all three, and two of them
-     * are actively wrong here. {@code setupRotations} turns the model by the entity's body yaw in
-     * <em>world</em> axes, which in the first-person hand chain is an arbitrary spin, and the 1.501
-     * step assumes the caller is standing at the entity's feet. In third person the walk-out happens
-     * in world axes too, so countering the yaw is enough and {@link #onRenderLivingPost} keeps using
-     * the renderer — which also keeps its layers. First person has no such luck: the transform chain
-     * is hardcoded and local, so the only correct move is to draw the model where we put it.
+     * <p><b>Why not just call the renderer.</b> {@code submitRider} hands the model straight to the
+     * collector: no {@code setupRotations}, no shrink, no {@code translate(0, -1.501, 0)}.
+     * {@code EntityRenderer#render} does all three, and every one of them is wrong here.
+     * {@code setupRotations} turns the model by the entity's body yaw in <em>world</em> axes, and
+     * the 1.501 step assumes the caller stands at the entity's feet — the caller is standing on a
+     * hand. Third person tried the renderer first and looked plausible, lit and layered, while
+     * sitting a metre above the arm. The numbers in {@link PerchPlacement} were tuned against
+     * {@code submitRider}, so only this agrees with them.
      *
-     * <p><b>Known limitation:</b> layers do not draw on this path. A renderer's layer list is
-     * {@code protected} on 1.20.1 with no accessor, so an emissive overlay — the copper owl's eye
-     * glow, for one — is missing from the first-person view only. Third person keeps it.
+     * <p>Layers come from {@link LivingEntityRendererLayerAccessor}, drawn straight after the model
+     * and in the same space, which is the order vanilla uses. Without them a perched creature loses
+     * its armour, its held items and any emissive overlay — the copper owl's eyes would go out.
+     *
+     * <p><b>This does not flip into model space; the caller decides.</b> Not tidiness — it is the
+     * one place the two views genuinely disagree, and 26.1 disagrees the same way. Third person
+     * walks out to the hand in world axes and must flip; the first-person hand chain is already
+     * oriented, and flipping there turns the creature upside down and mirrors it, far enough out of
+     * frame to look exactly like nothing drew at all.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void renderPerchedModelOnly(@NotNull LivingEntity perched, float partialTick,
@@ -317,9 +315,6 @@ public final class PerchClient {
                 return;
             }
             poseStack.pushPose();
-            // Into model space (Y down), which is what entity models are authored in. The renderer
-            // would have done this itself; drawing the model directly means doing it here.
-            poseStack.scale(-1.0F, -1.0F, 1.0F);
             model.renderToBuffer(poseStack, buffer.getBuffer(renderType), packedLight,
                     OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
 
@@ -345,8 +340,6 @@ public final class PerchClient {
         }
         return mc.level.getEntity(entityId) instanceof Perchable perchable ? perchable.perchPlacement() : null;
     }
-
-    public static final boolean DEBUG_FP = true;
 
     private PerchClient() {}
 }
