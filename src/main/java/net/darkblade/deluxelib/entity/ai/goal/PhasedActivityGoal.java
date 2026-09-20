@@ -424,9 +424,16 @@ public abstract class PhasedActivityGoal<E extends Mob & Animatable<E>> extends 
         if (this.phase == Phase.DONE) {
             return;
         }
+        // An exit clip exists to come back from the activity's pose. Bailing out of APPROACH means
+        // that pose was never struck: beginEnter() — and with it onActivityStart() and the enter
+        // clip — never ran. Playing the exit there shows the mob settling out of a pose it never
+        // held, which reads as a pop into the activity followed by a correction. Every approach
+        // goal hit this whenever its target turned out to be unreachable, the repath failed, or the
+        // approach timed out.
+        boolean poseWasStruck = this.phase != Phase.APPROACH;
         this.phase = Phase.DONE;
         this.interrupted = wasInterrupted;
-        if (this.exitAnim != null && (!wasInterrupted || this.exitOnInterrupt)) {
+        if (poseWasStruck && this.exitAnim != null && (!wasInterrupted || this.exitOnInterrupt)) {
             this.play(this.exitAnim);
         }
     }
