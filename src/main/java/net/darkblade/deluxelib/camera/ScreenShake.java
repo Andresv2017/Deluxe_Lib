@@ -1,7 +1,8 @@
 package net.darkblade.deluxelib.camera;
 
 import net.darkblade.deluxelib.math.Interpolation;
-import net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket;
+// TAREA 14: restaurar el import al portar CameraShakeClientboundPacket
+// import net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
@@ -110,11 +111,14 @@ public final class ScreenShake {
     /** Builds the profile and ships it to the chosen target. */
     public void fire() {
         ShakeProfile profile = builder.build();
-        if (player != null) {
-            CameraShakeClientboundPacket.sendTo(player, profile, replace);
-        } else {
-            CameraShakeClientboundPacket.sendAround(level, profile, replace);
-        }
+        // TAREA 14: descomentar al portar CameraShakeClientboundPacket. El paquete se borro en la
+        // Tarea 0 junto con el bloque cliente; hasta que vuelva, fire() construye el perfil y no
+        // lo envia a nadie.
+        // if (player != null) {
+        //     CameraShakeClientboundPacket.sendTo(player, profile, replace);
+        // } else {
+        //     CameraShakeClientboundPacket.sendAround(level, profile, replace);
+        // }
     }
 
 }

@@ -5,11 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "deluxelib.refmap.json",
   "mixins": [],
-  "client": [
-    "client.HumanoidModelMixin",
-    "client.LivingEntityRendererMixin",
-    "client.RiderRotationsMixin"
-  ],
+  "client": [],
   "injectors": {
     "defaultRequire": 1
   }

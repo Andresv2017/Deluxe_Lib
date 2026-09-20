@@ -3,7 +3,6 @@ package net.darkblade.deluxelib;
 import net.darkblade.deluxelib.network.NetworkCreator;
 import net.darkblade.deluxelib.network.packet.AnimationSyncClientboundPacket;
 import net.darkblade.deluxelib.network.packet.AnimationSyncServerPacket;
-import net.darkblade.deluxelib.network.packet.CameraShakeClientboundPacket;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -34,7 +33,7 @@ public class DeluxeLib {
         event.enqueueWork(() -> {
             NETWORK.regPacket(AnimationSyncClientboundPacket.class);
             NETWORK.regPacket(AnimationSyncServerPacket.class);
-            NETWORK.regPacket(CameraShakeClientboundPacket.class);
+            // TAREA 14: volver a registrar CameraShakeClientboundPacket al portarlo.
         });
     }
 }
