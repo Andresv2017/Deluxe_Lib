@@ -171,7 +171,10 @@ public final class PerchClient {
                 placement.height(),
                 -sin * placement.side() + cos * placement.forward());
 
-        // ── Transform decision that DIFFERS from 26.1. Needs a visual check in phase 2a. ──
+        // ── Transform decision that DIFFERS from 26.1. STILL UNVERIFIED — needs phase 2b. ──
+        //
+        // Phase 2a shipped two mobs and neither perches, so nothing exercised this path. The check
+        // needs the owl.
         // 26.1 hands off to submitRider, which deliberately skips setupRotations, and faces the
         // perched entity by the HOST's body yaw. 1.20.1 has no such shortcut: EntityRenderer#render
         // always runs setupRotations and applies the PERCHED entity's own yBodyRot. Rotating by

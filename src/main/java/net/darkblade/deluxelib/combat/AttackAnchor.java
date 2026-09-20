@@ -52,8 +52,14 @@ public record AttackAnchor(float forward, float side, float height, @NotNull Spa
 
     /**
      * Resolves the world-space origin for whichever {@link Space} this anchor is in.
-     * {@code side > 0} = left of the mob, {@code side < 0} = right (confirm the sign visually with
-     * the hitbox debug).
+     * {@code side > 0} = left of the mob, {@code side < 0} = right.
+     *
+     * <p><b>The lateral sign is still unconfirmed.</b> Phase 2a put both mobs in game and their hits
+     * land where the animation points, but that only settles the facing (see {@link #bodyYaw}), not
+     * this axis: all four of the minotaur's anchors are centred, and the athenian's single off-axis
+     * one sits 0.4 out inside a capsule of radius 0.5, so a flipped sign would still clip a target
+     * standing square in front. Confirm it with {@code /deluxelib debug hitboxes} on a mob whose
+     * offset exceeds its own hit radius.</p>
      */
     public @NotNull Vec3 resolve(@NotNull LivingEntity entity) {
         return this.space == Space.LOOK_3D ? resolveLook(entity) : resolveBody(entity);
@@ -68,6 +74,10 @@ public record AttackAnchor(float forward, float side, float height, @NotNull Spa
      * walking direction while its model squares up to the target: the animation faces the victim
      * and the damage sweeps elsewhere. Shared with {@link HitWindow} so origin and facing can never
      * disagree.</p>
+     *
+     * <p>Confirmed in game in phase 2a: the minotaur's anchors reach 1.4–2.5 blocks straight ahead,
+     * so a stale {@code getYRot()} would have sent them off at whatever angle it last walked in.
+     * They land.</p>
      */
     public static float bodyYaw(@NotNull LivingEntity entity) {
         return entity.yBodyRot;
