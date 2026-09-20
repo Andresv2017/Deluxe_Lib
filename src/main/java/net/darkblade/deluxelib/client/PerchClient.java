@@ -14,6 +14,10 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
@@ -258,7 +262,7 @@ public final class PerchClient {
         poseStack.mulPose(Axis.ZP.rotationDegrees(placement.fpZRot()));
         float scale = placement.modelScale() * placement.fpScale();
         poseStack.scale(scale, scale, scale);
-        renderPerched(perched, partialTick, poseStack, buffer, packedLight);
+        renderPerchedModelOnly(perched, partialTick, poseStack, buffer, packedLight);
         poseStack.popPose();
     }
 
@@ -286,6 +290,61 @@ public final class PerchClient {
         } finally {
             drawingPerched = false;
             poseStack.popPose();
+        }
+    }
+
+    /**
+     * Draws a perched entity's model and nothing else — the 1.20.1 stand-in for 26.1's
+     * {@code RiderPassengerLayer.submitRider}.
+     *
+     * <p><b>Why this exists instead of just calling the renderer.</b> {@code submitRider} hands the
+     * model straight to the collector: no {@code setupRotations}, no shrink, no
+     * {@code translate(0, -1.501, 0)}. {@code EntityRenderer#render} does all three, and two of them
+     * are actively wrong here. {@code setupRotations} turns the model by the entity's body yaw in
+     * <em>world</em> axes, which in the first-person hand chain is an arbitrary spin, and the 1.501
+     * step assumes the caller is standing at the entity's feet. In third person the walk-out happens
+     * in world axes too, so countering the yaw is enough and {@link #onRenderLivingPost} keeps using
+     * the renderer — which also keeps its layers. First person has no such luck: the transform chain
+     * is hardcoded and local, so the only correct move is to draw the model where we put it.
+     *
+     * <p><b>Known limitation:</b> layers do not draw on this path. A renderer's layer list is
+     * {@code protected} on 1.20.1 with no accessor, so an emissive overlay — the copper owl's eye
+     * glow, for one — is missing from the first-person view only. Third person keeps it.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void renderPerchedModelOnly(@NotNull LivingEntity perched, float partialTick,
+                                               @NotNull PoseStack poseStack, @NotNull MultiBufferSource buffer,
+                                               int packedLight) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.getEntityRenderDispatcher().getRenderer(perched) instanceof LivingEntityRenderer renderer)) {
+            return;
+        }
+        EntityModel model = renderer.getModel();
+
+        // The six values LivingEntityRenderer#render would have computed. A perched entity is not
+        // walking, so the limb swing stays at rest; the head still tracks, which is the point.
+        float bodyRot = Mth.rotLerp(partialTick, perched.yBodyRotO, perched.yBodyRot);
+        float headRot = Mth.rotLerp(partialTick, perched.yHeadRotO, perched.yHeadRot);
+        float netHeadYaw = headRot - bodyRot;
+        float headPitch = Mth.lerp(partialTick, perched.xRotO, perched.getXRot());
+        float ageInTicks = (float) perched.tickCount + partialTick;
+
+        try {
+            model.prepareMobModel(perched, 0.0F, 0.0F, partialTick);
+            model.setupAnim(perched, 0.0F, 0.0F, ageInTicks, netHeadYaw, headPitch);
+            RenderType renderType = model.renderType(renderer.getTextureLocation(perched));
+            if (renderType == null) {
+                return;
+            }
+            poseStack.pushPose();
+            // Into model space (Y down), which is what entity models are authored in. The renderer
+            // would have done this itself; drawing the model directly means doing it here.
+            poseStack.scale(-1.0F, -1.0F, 1.0F);
+            model.renderToBuffer(poseStack, buffer.getBuffer(renderType), packedLight,
+                    OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+            poseStack.popPose();
+        } catch (Throwable t) {
+            LOGGER.error("Failed to render perched entity {} in first person", perched, t);
         }
     }
 
