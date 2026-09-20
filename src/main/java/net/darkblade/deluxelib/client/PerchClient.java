@@ -126,12 +126,30 @@ public final class PerchClient {
         return true;
     }
 
+    /**
+     * True only while {@link #renderPerched} is driving the renderer itself.
+     *
+     * <p>Without it the perched entity cancels its own drawing. {@link #onRenderLivingPre} suppresses
+     * a perched entity's independent render so it does not appear twice — once trailing at its own
+     * position, once welded to the arm — and the deliberate draw goes through
+     * {@code EntityRenderer#render}, which on 1.20.1 fires {@code RenderLivingEvent.Pre} again. The
+     * suppression then eats the only render that was supposed to happen and the entity vanishes
+     * entirely, in both third and first person.
+     *
+     * <p>26.1 never meets this: it hands the perched entity to {@code submitRider}, which enqueues
+     * geometry without going back through the render event at all. This flag is what stands in for
+     * that on a branch where the only way to draw an entity is the event-firing path.
+     *
+     * <p>Client render thread only, so a plain boolean is enough.
+     */
+    private static boolean drawingPerched;
+
     /** Suppresses a perched entity's own independent render — {@link #onRenderLivingPost} is the only
      * thing that draws it then, so without this it would appear twice (once trailing at its own entity
      * position, once welded to the arm). */
     @SubscribeEvent
     public static void onRenderLivingPre(RenderLivingEvent.Pre<?, ?> event) {
-        if (isPerchedEntity(event.getEntity())) {
+        if (!drawingPerched && isPerchedEntity(event.getEntity())) {
             event.setCanceled(true);
         }
     }
@@ -260,11 +278,13 @@ public final class PerchClient {
                 Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(perched);
         poseStack.pushPose();
         poseStack.scale(-1.0F, -1.0F, 1.0F);
+        drawingPerched = true;
         try {
             renderer.render(perched, 0.0F, partialTick, poseStack, buffer, packedLight);
         } catch (Throwable t) {
             LOGGER.error("Failed to render perched entity {}", perched, t);
         } finally {
+            drawingPerched = false;
             poseStack.popPose();
         }
     }
