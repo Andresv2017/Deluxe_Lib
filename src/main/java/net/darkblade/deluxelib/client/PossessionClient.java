@@ -3,6 +3,9 @@ package net.darkblade.deluxelib.client;
 import com.mojang.logging.LogUtils;
 import net.darkblade.deluxelib.DeluxeLib;
 import net.darkblade.deluxelib.entity.possession.Possessable;
+import net.darkblade.deluxelib.network.packet.ActivatePossessionServerPacket;
+import net.darkblade.deluxelib.network.packet.CancelPossessionServerPacket;
+import net.darkblade.deluxelib.network.packet.PossessedInputServerPacket;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -77,8 +80,7 @@ public final class PossessionClient {
      * there is nothing to possess or the implementor's own gates refuse.
      */
     public static void requestActivate() {
-        // TAREA 14: descomentar al portar ActivatePossessionServerPacket.
-        // DeluxeLib.NETWORK.sendToServer(new ActivatePossessionServerPacket());
+        DeluxeLib.NETWORK.sendToServer(new ActivatePossessionServerPacket());
     }
 
     /**
@@ -89,8 +91,7 @@ public final class PossessionClient {
     public static void requestCancel() {
         Possessable current = possessedEntity;
         if (current != null) {
-            // TAREA 14: descomentar al portar CancelPossessionServerPacket.
-            // DeluxeLib.NETWORK.sendToServer(new CancelPossessionServerPacket(current.asEntity().getId()));
+            DeluxeLib.NETWORK.sendToServer(new CancelPossessionServerPacket(current.asEntity().getId()));
         }
     }
 
@@ -146,17 +147,16 @@ public final class PossessionClient {
         // implementor ignores most of them — the demo owl only acts on W — because which ones matter
         // is the implementor's call, not this class's.
         Options o = mc.options;
-        // TAREA 14: descomentar al portar PossessedInputServerPacket.
-        // DeluxeLib.NETWORK.sendToServer(new PossessedInputServerPacket(
-        //                 controlled.asEntity().getId(),
-        //                 o.keyUp.isDown(),
-        //                 o.keyDown.isDown(),
-        //                 o.keyLeft.isDown(),
-        //                 o.keyRight.isDown(),
-        //                 o.keyJump.isDown(),
-        //                 o.keyShift.isDown(),
-        //                 player.getYRot(),
-        //                 player.getXRot()));
+        DeluxeLib.NETWORK.sendToServer(new PossessedInputServerPacket(
+                        controlled.asEntity().getId(),
+                        o.keyUp.isDown(),
+                        o.keyDown.isDown(),
+                        o.keyLeft.isDown(),
+                        o.keyRight.isDown(),
+                        o.keyJump.isDown(),
+                        o.keyShift.isDown(),
+                        player.getYRot(),
+                        player.getXRot()));
     }
 
     @SubscribeEvent

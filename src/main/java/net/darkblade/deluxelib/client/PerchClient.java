@@ -8,6 +8,7 @@ import net.darkblade.deluxelib.client.render.PerchPoseHandler;
 import net.darkblade.deluxelib.client.render.RiderPoseEvent;
 import net.darkblade.deluxelib.entity.perch.PerchPlacement;
 import net.darkblade.deluxelib.entity.perch.Perchable;
+import net.darkblade.deluxelib.network.packet.DismountPerchServerPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -61,8 +62,7 @@ public final class PerchClient {
     }
 
     public static void requestDismount() {
-        // TAREA 14: descomentar al portar DismountPerchServerPacket.
-        // DeluxeLib.NETWORK.sendToServer(new DismountPerchServerPacket());
+        DeluxeLib.NETWORK.sendToServer(new DismountPerchServerPacket());
     }
 
     @SubscribeEvent
