@@ -13,6 +13,7 @@
     "client.HumanoidModelMixin",
     "client.ItemInHandRendererMixin",
     "client.ItemRendererMixin",
+    "client.ItemStackFoilMixin",
     "client.LivingEntityRendererLayerAccessor",
     "client.LivingEntityRendererMixin",
     "client.RiderRotationsMixin"

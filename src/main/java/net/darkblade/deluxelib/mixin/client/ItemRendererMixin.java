@@ -3,11 +3,15 @@ package net.darkblade.deluxelib.mixin.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.logging.LogUtils;
+import net.darkblade.deluxelib.client.render.GlintStyle;
+import net.darkblade.deluxelib.client.render.GlintStyles;
 import net.darkblade.deluxelib.client.render.HelmetInteriors;
 import net.darkblade.deluxelib.client.render.ItemDisplayTuner;
 import net.minecraft.client.model.geom.ModelPart;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import com.mojang.blaze3d.vertex.VertexMultiConsumer;
 import net.minecraft.client.renderer.block.model.ItemTransform;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.resources.model.BakedModel;
@@ -130,5 +134,48 @@ public abstract class ItemRendererMixin {
             return model;
         }
         return ForgeHooksClient.handleCameraTransforms(poseStack, model, displayContext, leftHand);
+    }
+
+    /**
+     * Swaps the glint's render type for the one the stack's {@link GlintStyle} asks for.
+     *
+     * <p>Neither of vanilla's two foil helpers is handed the stack — they take a render type and two
+     * booleans — so the style has to be looked up from the stack this mixin already captured at the
+     * head of {@code render}. The two redirects mirror vanilla's own choice between the five glint
+     * render types; {@code GlintStyle} holds that logic so both sides read the same.
+     *
+     * <p>With no style matching, both fall through to the original call and vanilla's glint is
+     * untouched.
+     */
+    @Redirect(method = "render", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/entity/ItemRenderer;getFoilBuffer("
+                    + "Lnet/minecraft/client/renderer/MultiBufferSource;"
+                    + "Lnet/minecraft/client/renderer/RenderType;ZZ)"
+                    + "Lcom/mojang/blaze3d/vertex/VertexConsumer;"))
+    private VertexConsumer deluxelib$styledFoilBuffer(MultiBufferSource buffer, RenderType renderType,
+                                                      boolean isItem, boolean glint) {
+        GlintStyle style = glint ? GlintStyles.forStack(this.deluxelib$renderingStack) : null;
+        if (style == null) {
+            return ItemRenderer.getFoilBuffer(buffer, renderType, isItem, glint);
+        }
+        return VertexMultiConsumer.create(
+                buffer.getBuffer(style.forFoilBuffer(renderType, isItem)),
+                buffer.getBuffer(renderType));
+    }
+
+    @Redirect(method = "render", require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/entity/ItemRenderer;getFoilBufferDirect("
+                    + "Lnet/minecraft/client/renderer/MultiBufferSource;"
+                    + "Lnet/minecraft/client/renderer/RenderType;ZZ)"
+                    + "Lcom/mojang/blaze3d/vertex/VertexConsumer;"))
+    private VertexConsumer deluxelib$styledFoilBufferDirect(MultiBufferSource buffer, RenderType renderType,
+                                                            boolean noEntity, boolean glint) {
+        GlintStyle style = glint ? GlintStyles.forStack(this.deluxelib$renderingStack) : null;
+        if (style == null) {
+            return ItemRenderer.getFoilBufferDirect(buffer, renderType, noEntity, glint);
+        }
+        return VertexMultiConsumer.create(
+                buffer.getBuffer(style.forFoilBufferDirect(noEntity)),
+                buffer.getBuffer(renderType));
     }
 }
