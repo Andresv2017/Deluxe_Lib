@@ -468,6 +468,15 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
      */
     public boolean isSeekingGround() { return this.seekingGround; }
 
+    /** Ticks of flight allowed for the current airborne stint, against {@code flightDurationTimer}. */
+    public int getMaxFlightTicks() { return this.maxFlightTicks; }
+
+    /** True during the deliberate mid-air pause between two wander legs. */
+    public boolean isFlightHovering() { return this.flightHovering; }
+
+    /** True while the ground navigation and move control are the active pair. */
+    public boolean isUsingGroundNav() { return this.usingGroundNav; }
+
     // -----------------------------------------------------------------------
     // Wander target — altitude-biased, ground-clearance clamped
     // -----------------------------------------------------------------------
