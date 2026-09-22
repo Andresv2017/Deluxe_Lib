@@ -6,6 +6,7 @@ import net.darkblade.deluxelib.DeluxeLib;
 import net.darkblade.deluxelib.block.StatueConfig;
 import net.darkblade.deluxelib.block.StatueRegistry;
 import net.darkblade.deluxelib.block.StatueTuner;
+import net.darkblade.deluxelib.client.render.ItemDisplayTuner;
 import net.darkblade.deluxelib.client.render.RiderPoseTuner;
 import net.darkblade.deluxelib.combat.AttackHitbox;
 import net.darkblade.deluxelib.combat.PoiseEvents;
@@ -199,19 +200,25 @@ public final class DeluxeCommands {
                                     // No bare execute: which item to tune must always be named explicitly.
                                     .then(Commands.argument("item", ResourceArgument.resource(event.getBuildContext(), Registries.ITEM))
                                             .executes(ctx -> {
-                                                ctx.getSource().sendFailure(Component.literal(
-                                                        "[itempose] not available on 1.20.1 yet: the item display tuner rides on the 1.21.4+ item render pipeline and is deferred to phase 3 of the port"));
-                                                return 0;
+                                                Item item = ResourceArgument.getResource(ctx, "item", Registries.ITEM).value();
+                                                ItemDisplayTuner.setTarget(item);
+                                                boolean enabled = ItemDisplayTuner.toggle();
+                                                ctx.getSource().sendSuccess(() -> ItemDisplayTuner.helpMessage(enabled), false);
+                                                return 1;
                                             }))
                                     .then(Commands.literal("all").executes(ctx -> {
-                                        ctx.getSource().sendFailure(Component.literal(
-                                                        "[itempose] not available on 1.20.1 yet: the item display tuner rides on the 1.21.4+ item render pipeline and is deferred to phase 3 of the port"));
-                                                return 0;
+                                        ItemDisplayTuner.setTarget(null);
+                                        if (!ItemDisplayTuner.isActive()) {
+                                            ItemDisplayTuner.toggle();
+                                        }
+                                        ctx.getSource().sendSuccess(() -> ItemDisplayTuner.helpMessage(true), false);
+                                        return 1;
                                     }))
                                     .then(Commands.literal("reset").executes(ctx -> {
-                                        ctx.getSource().sendFailure(Component.literal(
-                                                        "[itempose] not available on 1.20.1 yet: the item display tuner rides on the 1.21.4+ item render pipeline and is deferred to phase 3 of the port"));
-                                                return 0;
+                                        ItemDisplayTuner.resetCurrent();
+                                        ctx.getSource().sendSuccess(
+                                                () -> Component.literal("[itempose] current context reset"), false);
+                                        return 1;
                                     })))));
         }
 

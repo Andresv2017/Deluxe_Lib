@@ -28,9 +28,11 @@ import org.jetbrains.annotations.NotNull;
  *         ctx -> new ThrownWeaponRenderer<>(ctx, MySpearModel.LAYER_LOCATION, MY_TEXTURE));
  * }</pre>
  *
- * <p>Uses {@code entityCutout} rather than {@code entitySolid}, and that is not incidental: the
+ * <p>Uses {@code entityCutoutNoCull} rather than {@code entitySolid}, and that is not incidental: the
  * latter ignores the texture's alpha channel entirely, so transparent pixels around a blade (stored
- * as black RGB) render as solid black instead of being discarded.
+ * as black RGB) render as solid black instead of being discarded. And no-cull, not plain
+ * {@code entityCutout}: 26.1's {@code entityCutout} pipeline is built {@code withCull(false)}, while
+ * 1.20.1's culls — so zero-thickness blade planes would vanish from one side.
  *
  * <p>Two differences from the 26.1 branch, both because the render pipeline it targets does not
  * exist here. It submits two ordered passes — base geometry, then a separate foil model — through a
@@ -62,7 +64,7 @@ public class ThrownWeaponRenderer<T extends ThrownWeapon> extends EntityRenderer
         poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(partialTicks, entity.xRotO, entity.getXRot()) + 90.0F));
 
         VertexConsumer consumer = ItemRenderer.getFoilBufferDirect(
-                buffer, RenderType.entityCutout(this.texture), false, entity.isFoil());
+                buffer, RenderType.entityCutoutNoCull(this.texture), false, entity.isFoil());
         this.model.render(poseStack, consumer, packedLight, OverlayTexture.NO_OVERLAY);
 
         poseStack.popPose();

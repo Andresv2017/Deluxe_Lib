@@ -12,6 +12,7 @@
     "client.CameraInvoker",
     "client.HumanoidModelMixin",
     "client.ItemInHandRendererMixin",
+    "client.ItemRendererMixin",
     "client.LivingEntityRendererLayerAccessor",
     "client.LivingEntityRendererMixin",
     "client.RiderRotationsMixin"
