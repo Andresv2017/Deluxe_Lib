@@ -31,18 +31,21 @@ import org.jetbrains.annotations.NotNull;
  * {@code RenderType} extends. Subclassing is how they become reachable. The arguments handed to
  * {@code super} are placeholders and are never drawn with.
  *
- * <p><b>Built lazily</b>, on first use rather than in the constructor. A style is declared while the
- * mod is being constructed, which on a client is before {@code Minecraft} exists; building a render
- * type that early would force the shader shards to initialise ahead of their time.
+ * <p><b>Built lazily</b>, not in the constructor: constructing a style is separate from registering
+ * it, and only the second needs a client to exist. The five are built the first time anything asks
+ * for them, which in practice is {@link GlintStyles#register} claiming their buffers.
  *
  * <p>The texture wants an {@code .mcmeta} beside it containing {@code "blur": true}, exactly as
  * vanilla's does: without it the glint streaks look aliased as they scroll.
  *
- * <p>One 26.1 concern does <b>not</b> apply here. There, a style had to claim a fixed render buffer
- * through {@code RegisterRenderBuffersEvent} or it would draw nothing. Forge 1.20.1 has no such
- * event and needs none: {@code MultiBufferSource.BufferSource} falls back to its shared builder for
- * any render type it does not know, and flushes the previous one when it switches — which, for a
- * glint drawn with an <i>equal</i> depth test, is exactly the order it needs.
+ * <p><b>A style must claim a buffer, here as in 26.1.</b> There the claim goes through
+ * {@code RegisterRenderBuffersEvent}, which Forge 1.20.1 does not have; but the need behind it
+ * survives the version and is not optional. {@code BufferSource} keeps one shared
+ * {@code BufferBuilder} for every render type with no buffer of its own, and ending the previous
+ * such type is exactly what asking for the next one does — so a glint left on the shared builder is
+ * closed by the very next line of {@code getFoilBufferDirect}, which asks for the item sheet. The
+ * claim also fixes the draw order the equal depth test depends on. {@link GlintStyles#register}
+ * makes it, through {@code BufferSourceFixedBuffersAccessor}, which carries the details.
  */
 public class GlintStyle extends RenderType {
 
@@ -107,6 +110,19 @@ public class GlintStyle extends RenderType {
         // subir.
         return create(name, DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS, 256,
                 false, false, state.createCompositeState(false));
+    }
+
+    /**
+     * The five render types, built if they are not already.
+     *
+     * <p>Only {@link GlintStyles#register} wants these, and only to claim a buffer for each; the
+     * choice of which one to draw with stays behind {@link #forFoilBuffer} and
+     * {@link #forFoilBufferDirect}.
+     */
+    java.util.List<RenderType> renderTypes() {
+        this.ensureBuilt();
+        return java.util.List.of(this.glint, this.glintDirect, this.entityGlint,
+                this.entityGlintDirect, this.glintTranslucent);
     }
 
     /** Mirrors {@code ItemRenderer.getFoilBuffer}'s choice. */

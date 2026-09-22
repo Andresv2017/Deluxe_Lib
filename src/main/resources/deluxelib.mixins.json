@@ -9,6 +9,7 @@
     "LivingEntityJumpingAccessor"
   ],
   "client": [
+    "client.BufferSourceFixedBuffersAccessor",
     "client.CameraInvoker",
     "client.HumanoidModelMixin",
     "client.ItemInHandRendererMixin",

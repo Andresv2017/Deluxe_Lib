@@ -1,11 +1,19 @@
 package net.darkblade.deluxelib.client.render;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.logging.LogUtils;
+import net.darkblade.deluxelib.mixin.client.BufferSourceFixedBuffersAccessor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 /**
@@ -20,11 +28,16 @@ import java.util.function.Predicate;
  * <p>Registration order resolves ties: if a stack matches two predicates, the one registered first
  * wins.
  *
- * <p>Unlike 26.1 there is <b>no deadline</b> for registering. That version had to claim a fixed
- * render buffer before {@code Minecraft} built them, and a style registered late drew nothing at
- * all; see the note on {@link GlintStyle}. Here {@code FMLClientSetupEvent} is early enough.
+ * <p><b>Register from {@code FMLClientSetupEvent}</b> — from its {@code enqueueWork}, so it runs on
+ * the render thread. Registering is what claims the style's render buffers, and that needs a
+ * {@code Minecraft} to claim them from. 26.1 has a deadline here and this does not: there the claim
+ * goes through {@code RegisterRenderBuffersEvent} and a style declared after it drew nothing, while
+ * here the map stays writable for as long as the client runs. What both versions share is that the
+ * claim is <i>mandatory</i>; {@link #claimBuffers} says what breaks without it.
  */
 public final class GlintStyles {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     private record Entry(Predicate<ItemStack> matches, GlintStyle style) { }
 
@@ -33,6 +46,41 @@ public final class GlintStyles {
     public static synchronized void register(@NotNull Predicate<ItemStack> matches,
                                              @NotNull GlintStyle style) {
         STYLES.add(new Entry(matches, style));
+        claimBuffers(style);
+    }
+
+    /**
+     * Gives each of the style's five render types a {@code BufferBuilder} of its own.
+     *
+     * <p>Without this the glint shares one builder with every other unclaimed render type, and
+     * {@code ItemRenderer.getFoilBufferDirect} — which asks for the glint and then for the item
+     * sheet, and hands both to a single {@code VertexMultiConsumer} — closes it between the two
+     * calls. Every item drawn then throws "BufferBuilder not started" out of the hotbar overlay.
+     * Vanilla's own five glints are claimed the same way, in {@code RenderBuffers}' constructor.
+     *
+     * <p>Claiming also settles the draw order: {@code endBatch} flushes the shared builder first and
+     * the claimed ones after, in the order they were claimed, so a styled glint lands after the item
+     * it sits on — which is what its <i>equal</i> depth test requires to be visible at all.
+     *
+     * <p>Only the source behind {@code RenderBuffers.bufferSource()} may be written to; the
+     * crumbling one holds an immutable map. {@code putIfAbsent} so a style registered twice, or two
+     * styles sharing a texture, claim once.
+     */
+    private static void claimBuffers(GlintStyle style) {
+        Minecraft minecraft = Minecraft.getInstance();
+        RenderBuffers buffers = minecraft == null ? null : minecraft.renderBuffers();
+        if (buffers == null) {
+            LOGGER.error("[DLXGLINT] the glint style for {} was registered before the client had its "
+                    + "render buffers, so it could not claim one and will crash the item renderer. "
+                    + "Register from FMLClientSetupEvent.enqueueWork, not from the mod constructor.",
+                    style.texture());
+            return;
+        }
+        Map<RenderType, BufferBuilder> fixed =
+                ((BufferSourceFixedBuffersAccessor) buffers.bufferSource()).deluxelib$fixedBuffers();
+        for (RenderType type : style.renderTypes()) {
+            fixed.putIfAbsent(type, new BufferBuilder(type.bufferSize()));
+        }
     }
 
     public static @Nullable GlintStyle forStack(@NotNull ItemStack stack) {
