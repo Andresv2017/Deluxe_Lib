@@ -15,10 +15,9 @@ import java.util.stream.Stream;
  * Base entity loot table datagen provider for consumers of DeluxeLib.
  *
  * <p>Call {@link #add(EntityType, LootTable.Builder)} in {@link #addLootTables()} for any entity
- * that needs real drops. Every other entity in the register passed to the constructor gets an
- * empty loot table for free &mdash; enough for {@link net.darkblade.deluxelib.loot.DeluxeLoot}'s
- * tag-based drops to attach to (they need a loot table to exist at all, see its docs), and to
- * satisfy vanilla's loot table validation.</p>
+ * that needs real drops. Every living entity in the register passed to the constructor gets an
+ * empty loot table for free &mdash; enough to satisfy vanilla's loot table validation, which
+ * throws {@code Missing loottable} for any it can reach without one.</p>
  *
  * <p>Pair with {@link DeluxeEntityLootProvider} to wire this into {@code GatherDataEvent}.</p>
  *
@@ -57,6 +56,13 @@ public abstract class DeluxeEntityLootSubProvider extends EntityLootSubProvider 
 
         for (final RegistryObject<EntityType<?>> entry : register.getEntries()) {
             final EntityType<?> type = entry.get();
+            // Boats, thrown weapons and anything else in MobCategory.MISC are not living entities.
+            // Vanilla's own validation throws "Weird loottables ... not a LivingEntity so should
+            // not have loot" the moment one turns up carrying a table, even an empty one. They
+            // never drop, so skipping them is the answer rather than inventing a table for them.
+            if (!canHaveLootTable(type)) {
+                continue;
+            }
             if (!populated.contains(type)) {
                 add(type, LootTable.lootTable());
             }
