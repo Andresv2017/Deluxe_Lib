@@ -10,12 +10,15 @@ import net.darkblade.deluxelib.client.render.ItemDisplayTuner;
 import net.darkblade.deluxelib.client.render.RiderPoseTuner;
 import net.darkblade.deluxelib.combat.AttackHitbox;
 import net.darkblade.deluxelib.combat.PoiseEvents;
+import net.darkblade.deluxelib.combat.Staggerable;
 import net.darkblade.deluxelib.debug.MotionLog;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
@@ -29,14 +32,17 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Every {@code /deluxelib debug ...} subcommand, in one place, split across the two dispatchers they
  * actually register on:
  * <ul>
- *   <li>{@link #onRegisterCommands} — the SERVER dispatcher ({@code hitboxes}, {@code poise}, both
- *       toggles on {@link AttackHitbox}/{@link PoiseEvents}), gated to operators.</li>
+ *   <li>{@link #onRegisterCommands} — the SERVER dispatcher ({@code hitboxes} and {@code poise},
+ *       toggles on {@link AttackHitbox}/{@link PoiseEvents}, plus {@code poise get} to read a mob's
+ *       poise), gated to operators.</li>
  *   <li>{@link Client#onRegisterClientCommands} — the CLIENT-only dispatcher ({@code statuetune},
  *       {@code riderpose}, {@code itempose}), unrestricted since each only affects local
  *       rendering/camera and is a no-op for anyone else.</li>
@@ -71,7 +77,11 @@ public final class DeluxeCommands {
                                     ctx.getSource().sendSuccess(() -> Component.literal(
                                             "Poise bars: " + (PoiseEvents.isDebugBars() ? "ON" : "OFF")), true);
                                     return 1;
-                                }))
+                                })
+                                .then(Commands.literal("get")
+                                        .then(Commands.argument("targets", EntityArgument.entities())
+                                                .executes(ctx -> reportPoise(ctx.getSource(),
+                                                        EntityArgument.getEntities(ctx, "targets"))))))
                         .then(Commands.literal("probe")
                                 .then(Commands.literal("stop")
                                         .executes(ctx -> {
@@ -92,6 +102,23 @@ public final class DeluxeCommands {
                                                 .executes(ctx -> startProbe(ctx.getSource(),
                                                         IntegerArgumentType.getInteger(ctx, "ticks"),
                                                         ResourceArgument.getSummonableEntityType(ctx, "type").value())))))));
+    }
+
+    /** One line per selected entity that has poise: "name: current / max". */
+    private static int reportPoise(CommandSourceStack source, Collection<? extends Entity> targets) {
+        int reported = 0;
+        for (Entity entity : targets) {
+            if (entity instanceof Staggerable staggerable) {
+                String line = String.format(Locale.ROOT, "%s: %.1f / %.1f", entity.getName().getString(),
+                        staggerable.poise().current(), staggerable.maxPoise());
+                source.sendSuccess(() -> Component.literal(line), false);
+                reported++;
+            }
+        }
+        if (reported == 0) {
+            source.sendFailure(Component.literal("None of the selected entities has poise."));
+        }
+        return reported;
     }
 
     /** Radio de búsqueda del mob a medir, en bloques. */

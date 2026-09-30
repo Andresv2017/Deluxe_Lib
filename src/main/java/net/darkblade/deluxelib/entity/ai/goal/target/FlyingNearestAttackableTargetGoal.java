@@ -6,6 +6,8 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.Predicate;
+
 /**
  * {@link NearestAttackableTargetGoal} with a configurable vertical search range. Vanilla's
  * {@code TargetGoal.getTargetSearchArea} inflates the search box by the horizontal follow range
@@ -22,6 +24,14 @@ public class FlyingNearestAttackableTargetGoal<T extends LivingEntity> extends N
     public FlyingNearestAttackableTargetGoal(@NotNull Mob mob, @NotNull Class<T> targetType,
                                              boolean mustSee, double verticalRange) {
         super(mob, targetType, mustSee);
+        this.verticalRange = verticalRange;
+    }
+
+    /** Same, keeping only targets that pass {@code condition}. It is asked on every search, so a config
+     * switch behind it takes effect at once. */
+    public FlyingNearestAttackableTargetGoal(@NotNull Mob mob, @NotNull Class<T> targetType, boolean mustSee,
+                                             double verticalRange, @NotNull Predicate<LivingEntity> condition) {
+        super(mob, targetType, 10, mustSee, false, condition);
         this.verticalRange = verticalRange;
     }
 

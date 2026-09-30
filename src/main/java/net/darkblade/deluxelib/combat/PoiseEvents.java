@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Wires the general poise path for every {@link Staggerable} without each mob overriding anything:
- * regen upkeep each tick, {@linkplain WeaponPoise weapon-based} poise damage from unblocked hits,
+ * regen upkeep each tick, {@linkplain WeaponPoise poise damage} from unblocked hits,
  * and the staggered riposte multiplier. Also holds the {@code /deluxelib debug poise} toggle (the
  * bar itself is drawn client-side by {@code PoiseBarRenderer}).
  *
@@ -48,8 +48,8 @@ public final class PoiseEvents {
      *   <li>Riposte — if the stance is <em>already</em> broken, amplify this hit by the staggered
      *       multiplier. Read before applying poise so the hit that breaks the stance isn't itself
      *       amplified (the punish lands on the <em>next</em> hits, Elden-Ring-style).</li>
-     *   <li>Poise — drain this hit's {@linkplain WeaponPoise weapon-based} poise, which may start a
-     *       new stagger.</li>
+     *   <li>Poise — drain this hit's poise (by weapon for a player, by damage for a mob; see
+     *       {@link WeaponPoise}), which may start a new stagger.</li>
      * </ol>
      */
     @SubscribeEvent
@@ -60,13 +60,15 @@ public final class PoiseEvents {
         if (!(event.getEntity() instanceof Staggerable st)) {
             return;
         }
+        // The hit's own damage, before the riposte below amplifies it: a mob's poise comes from it.
+        float amount = event.getAmount();
         if (st.isStaggered()) {
             float mult = st.staggeredDamageMultiplier();
             if (mult != 1.0F) {
                 event.setAmount(event.getAmount() * mult);
             }
         }
-        float poise = WeaponPoise.forHit(event.getSource(), st);
+        float poise = WeaponPoise.forHit(event.getSource(), st, amount);
         if (poise > 0.0F) {
             st.applyPoiseDamage(poise, event.getSource());
         }

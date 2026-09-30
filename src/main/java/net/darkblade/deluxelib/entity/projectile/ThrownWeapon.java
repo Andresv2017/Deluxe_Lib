@@ -79,6 +79,14 @@ public abstract class ThrownWeapon extends AbstractArrow {
         return this.getPickupItem().hasFoil();
     }
 
+    /**
+     * The weapon in flight, for whatever needs to know what hit it (the poise rules). 1.20.1's
+     * {@link AbstractArrow} keeps {@code getPickupItem()} protected.
+     */
+    public ItemStack getWeaponStack() {
+        return this.getPickupItem();
+    }
+
     /** Damage dealt on a direct hit. See the class javadoc for why this isn't {@code baseDamage}. */
     protected abstract float thrownDamage();
 

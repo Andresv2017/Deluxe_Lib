@@ -168,9 +168,9 @@ public abstract class GuardingMeleeEntity extends PathfinderMob implements Anima
             // Blocked: no HP damage, but the impact still drains poise (reduced). Enough pressure on
             // the raised shield breaks the guard (stagger) — routed here because a successful block
             // returns before super.hurt(), so PoiseEvents' LivingHurtEvent never sees it. Uses the
-            // same weapon-based poise as an open hit (a blocked axe pressures the shield more than a
-            // blocked arrow), scaled down by blockedPoiseFactor.
-            this.applyPoiseDamage(WeaponPoise.forHit(source, this) * this.blockedPoiseFactor(), source);
+            // same poise as an open hit (a blocked axe pressures the shield more than a blocked
+            // arrow), scaled down by blockedPoiseFactor.
+            this.applyPoiseDamage(WeaponPoise.forHit(source, this, amount) * this.blockedPoiseFactor(), source);
             this.level().playSound(null, this.blockPosition(), SoundEvents.SHIELD_BLOCK,
                     this.getSoundSource(), 1.0F, 0.9F + this.random.nextFloat() * 0.2F);
             return false;
