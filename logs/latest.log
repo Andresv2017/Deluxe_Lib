@@ -1,3 +1,3 @@
-[29set.2026 23:57:37.724] [Test worker/WARN] [net.minecraftforge.common.ForgeConfigSpec/CORE]: Configuration file SimpleCommentedConfig:{} is not correct. Correcting
-[29set.2026 23:57:37.726] [Test worker/WARN] [net.minecraftforge.common.ForgeConfigSpec/CORE]: Incorrect key poise was corrected from null to its default, SimpleCommentedConfig:{}. 
-[29set.2026 23:57:37.726] [Test worker/WARN] [net.minecraftforge.common.ForgeConfigSpec/CORE]: Incorrect key poise.mob_poise_per_damage was corrected from null to its default, 1.0. 
+[04oct.2026 10:36:28.783] [Test worker/WARN] [net.minecraftforge.common.ForgeConfigSpec/CORE]: Configuration file SimpleCommentedConfig:{} is not correct. Correcting
+[04oct.2026 10:36:28.792] [Test worker/WARN] [net.minecraftforge.common.ForgeConfigSpec/CORE]: Incorrect key poise was corrected from null to its default, SimpleCommentedConfig:{}. 
+[04oct.2026 10:36:28.793] [Test worker/WARN] [net.minecraftforge.common.ForgeConfigSpec/CORE]: Incorrect key poise.mob_poise_per_damage was corrected from null to its default, 1.0. 

@@ -1,5 +1,6 @@
 package net.darkblade.deluxelib.mixin.client;
 
+import net.darkblade.deluxelib.anim.Animatable;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -50,7 +51,8 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
     @Inject(method = "getOverlayCoords", at = @At("HEAD"), cancellable = true, require = 0)
     private static void deluxelib$stripDeathOverlay(LivingEntity entity, float whiteOverlayProgress,
                                                       CallbackInfoReturnable<Integer> cir) {
-        if (entity.deathTime > 0) {
+        // Only DeluxeLib mobs (authored death animations); vanilla and other mods keep their flash.
+        if (entity instanceof Animatable<?> && entity.deathTime > 0) {
             cir.setReturnValue(OverlayTexture.NO_OVERLAY);
         }
     }
