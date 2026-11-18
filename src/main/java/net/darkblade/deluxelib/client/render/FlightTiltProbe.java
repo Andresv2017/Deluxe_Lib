@@ -50,9 +50,10 @@ import java.util.function.Predicate;
  * type when one is given); run it again to stop. Samples
  * are taken while the creature is rendered, so keep it on screen.
  *
- * <p>Two yaw columns on purpose: {@code yawDeltaTilt} is {@code yRot - yRotO}, what the tilt
- * banks from; {@code yawDeltaSeen} is the change since the previous sample. They differ when
- * something overwrites {@code yRotO} during the tick, which leaves the tilt blind to turns.
+ * <p>Three yaw columns: {@code yawDeltaTilt} is what the tilt banked from (measured against its
+ * own last sample), {@code yawDeltaYRotO} is {@code yRot - yRotO}, and {@code yawDeltaSeen} the
+ * change since the previous recorded row. {@code yawDeltaYRotO} reading 0 while the others do
+ * not means something overwrites {@code yRotO} during the tick (the ridden pegasus does).
  */
 @OnlyIn(Dist.CLIENT)
 public final class FlightTiltProbe {
@@ -185,11 +186,13 @@ public final class FlightTiltProbe {
         add(row, f(Math.sqrt(dx * dx + dz * dz)));
         add(row, f(entity.getYRot()));
         add(row, f(entity.yBodyRot));
+        add(row, f(tilt.lastYawDelta()));
         add(row, f(Mth.wrapDegrees(entity.getYRot() - entity.yRotO)));
         add(row, f(yawSeen));
         add(row, tilt.lastAirborne() ? 1 : 0);
         add(row, f(tilt.lastPitchAuthority()));
         add(row, f(tilt.lastMaxPitch()));
+        add(row, f(tilt.lastMaxRoll()));
         add(row, f(tilt.lastExtraPitch()));
         add(row, f(tilt.forwardSpeed()));
         add(row, f(tilt.climbSpeed()));
@@ -222,14 +225,14 @@ public final class FlightTiltProbe {
             mc.player.displayClientMessage(Component.literal(String.format(Locale.ROOT,
                     "[tiltprobe #%d] %d rows  %s  pitch %+.1f roll %+.1f  yaw tilt/seen %+.1f/%+.1f",
                     targetId, rows, phase(entity), entity.flightPitch, entity.flightRoll,
-                    Mth.wrapDegrees(entity.getYRot() - entity.yRotO), yawSeen)), true);
+                    tilt.lastYawDelta(), yawSeen)), true);
         }
     }
 
     private static String header(List<String> paths) {
         StringBuilder h = new StringBuilder("tick,partialTick,phase,riddenByMe,isVehicle,hovering,"
-                + "dx,dy,dz,horiz,yRot,yBodyRot,yawDeltaTilt,yawDeltaSeen,"
-                + "airborne,pitchAuthority,maxPitch,extraPitch,forwardSpeed,climbSpeed,turnRate,accel,"
+                + "dx,dy,dz,horiz,yRot,yBodyRot,yawDeltaTilt,yawDeltaYRotO,yawDeltaSeen,"
+                + "airborne,pitchAuthority,maxPitch,maxRoll,extraPitch,forwardSpeed,climbSpeed,turnRate,accel,"
                 + "pathWeight,targetPitch,targetRoll,tiltPitch,tiltRoll,rollLag,look,"
                 + "flightPitch,flightRoll,pivot,bbHeight,clips");
         for (String path : paths) {

@@ -67,7 +67,7 @@ import java.util.EnumSet;
  * code that reads them there. Apply them in the renderer via
  * {@code net.darkblade.deluxelib.client.render.FlyingMobRenderer} (or your own setupRotations).
  * Tune with {@link #getFlightPitchAuthority()} (0 while a clip owns the body's pitch),
- * {@link #getFlightMaxPitch()} and {@link #isFlightTiltActive()}; models can add secondary
+ * {@link #getFlightMaxPitch()}, {@link #getFlightMaxRoll()} and {@link #isFlightTiltActive()}; models can add secondary
  * motion from {@link #flightTilt()}.
  */
 public abstract class AbstractFlyingEntity extends PathfinderMob {
@@ -122,6 +122,8 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
     private float smoothedVerticalSpeed;
     /** Client only: the spring-driven lean behind flightPitch/flightRoll. */
     private final FlightTilt flightTilt = new FlightTilt();
+    /** Client only: the yaw at the tilt's previous tick; NaN until the first one. */
+    private float tiltLastYaw = Float.NaN;
 
     // -----------------------------------------------------------------------
     // Animation hysteresis — server-side only (play conditions are server-authoritative)
@@ -647,10 +649,16 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
     private void tickClientRotation() {
         // Each creature sways out of step with the others.
         float time = this.tickCount + (getId() * 37) % 400;
+        // The yaw change is measured against the tilt's own last sample, not yRotO: subclasses
+        // overwrite yRotO mid-tick (the pegasus sets yRotO = yRot while ridden, to stop the body
+        // lerping), and the tilt then saw every turn as 0 and never banked.
+        float yaw = this.getYRot();
+        float yawDelta = Float.isNaN(this.tiltLastYaw) ? 0.0f : Mth.wrapDegrees(yaw - this.tiltLastYaw);
+        this.tiltLastYaw = yaw;
         this.flightTilt.tick(this.getX() - this.xo, this.getY() - this.yo, this.getZ() - this.zo,
-                Mth.wrapDegrees(this.getYRot() - this.yRotO), isFlightTiltActive(),
+                yawDelta, isFlightTiltActive(),
                 Mth.clamp(getFlightPitchAuthority(), 0.0f, 1.0f), getFlightMaxPitch(),
-                isLanding() ? getFlarePitchUp() : 0.0f, time);
+                isLanding() ? getFlarePitchUp() : 0.0f, Math.max(0.0f, getFlightMaxRoll()), time);
         this.prevFlightPitch = this.flightTilt.pitch(0.0f);
         this.prevFlightRoll = this.flightTilt.roll(0.0f);
         this.flightPitch = this.flightTilt.pitch(1.0f);
@@ -692,6 +700,14 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
      * heavy creature). Default {@link FlightTilt#CRUISE_MAX_PITCH}.
      */
     protected float getFlightMaxPitch() { return FlightTilt.CRUISE_MAX_PITCH; }
+
+    /**
+     * The steepest bank it settles at in the hardest turn, degrees; rolling in, the spring may
+     * pass it by a few degrees for a moment. Evaluated every client tick. Lower it for creatures
+     * that should not lean like a bird (a horse with a rider: a fast ridden turn would otherwise
+     * reach about 49 degrees). Default {@link FlightTilt#MAX_ROLL}.
+     */
+    protected float getFlightMaxRoll() { return FlightTilt.MAX_ROLL; }
 
     // -----------------------------------------------------------------------
     // aiStep

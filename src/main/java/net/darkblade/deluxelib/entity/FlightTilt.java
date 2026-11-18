@@ -34,8 +34,8 @@ public final class FlightTilt {
     public static final float MAX_ROLL = 50.0F;
     /** Degrees of bank per (degree per tick of turn x block per tick of speed), before the soft limit. */
     static final float ROLL_GAIN = 26.0F;
-    /** However much the spring swings, the bank stops here: only the hardest turns reach it. */
-    private static final float ROLL_CEILING = MAX_ROLL * 1.15F;
+    /** However much the spring swings, the bank stops this far past the limit: only the hardest turns reach it. */
+    private static final float ROLL_CEILING_FACTOR = 1.15F;
     /** The steepest it noses up or down along its path in normal flight. Degrees. */
     public static final float CRUISE_MAX_PITCH = 35.0F;
     /** How far the head turns into a turn. Degrees. */
@@ -102,6 +102,8 @@ public final class FlightTilt {
     private float acceleration;
 
     // The last tick's inputs and targets, kept only so they can be read back (FlightTiltProbe).
+    private float lastYawDelta;
+    private float lastMaxRoll = MAX_ROLL;
     private boolean lastAirborne;
     private float lastPitchAuthority;
     private float lastMaxPitch;
@@ -131,6 +133,20 @@ public final class FlightTilt {
      */
     public void tick(double dx, double dy, double dz, float yawDelta, boolean airborne,
                      float pitchAuthority, float maxPitch, float extraPitch, float time) {
+        tick(dx, dy, dz, yawDelta, airborne, pitchAuthority, maxPitch, extraPitch, MAX_ROLL, time);
+    }
+
+    /**
+     * One client tick, with every input.
+     *
+     * @param maxRoll the bank it settles at in the hardest turn, degrees ({@link #MAX_ROLL} for
+     *                a bird). The rest as in
+     *                {@link #tick(double, double, double, float, boolean, float, float, float, float)}
+     */
+    public void tick(double dx, double dy, double dz, float yawDelta, boolean airborne,
+                     float pitchAuthority, float maxPitch, float extraPitch, float maxRoll, float time) {
+        this.lastYawDelta = yawDelta;
+        this.lastMaxRoll = maxRoll;
         this.prevPitch = this.pitch;
         this.prevRoll = this.roll;
         this.prevTrailingRoll = this.trailingRoll;
@@ -148,7 +164,7 @@ public final class FlightTilt {
             this.turnRate = lerp(TURN_FOLLOW, this.turnRate, yawDelta);
 
             float bank = -this.turnRate * this.forwardSpeed * ROLL_GAIN;
-            targetRoll = MAX_ROLL * (float) Math.tanh(bank / MAX_ROLL)
+            targetRoll = (maxRoll > 0.0F ? maxRoll * (float) Math.tanh(bank / maxRoll) : 0.0F)
                     + SWAY_ROLL * (float) Math.sin(time * SWAY_ROLL_RATE);
 
             alongPath = smoothstep((this.forwardSpeed - PATH_FADE_START) / (PATH_FADE_FULL - PATH_FADE_START));
@@ -176,8 +192,10 @@ public final class FlightTilt {
 
         this.rollSpeed += (targetRoll - this.roll) * ROLL_STIFFNESS - this.rollSpeed * ROLL_DAMPING;
         this.roll += this.rollSpeed;
-        if (Math.abs(this.roll) > ROLL_CEILING) {
-            this.roll = Math.copySign(ROLL_CEILING, this.roll);
+        // At least the sway, so that a creature told not to bank still sways a little.
+        float rollCeiling = Math.max(maxRoll * ROLL_CEILING_FACTOR, SWAY_ROLL);
+        if (Math.abs(this.roll) > rollCeiling) {
+            this.roll = Math.copySign(rollCeiling, this.roll);
             this.rollSpeed = 0.0F;
         }
         this.pitchSpeed += (targetPitch - this.pitch) * PITCH_STIFFNESS - this.pitchSpeed * PITCH_DAMPING;
@@ -221,6 +239,9 @@ public final class FlightTilt {
     public float climbSpeed() { return this.climbSpeed; }
     /** Smoothed change of forward speed, blocks per tick per tick. */
     public float acceleration() { return this.acceleration; }
+    /** The raw yaw change it was given, degrees. */
+    public float lastYawDelta() { return this.lastYawDelta; }
+    public float lastMaxRoll() { return this.lastMaxRoll; }
     public boolean lastAirborne() { return this.lastAirborne; }
     public float lastPitchAuthority() { return this.lastPitchAuthority; }
     public float lastMaxPitch() { return this.lastMaxPitch; }

@@ -212,6 +212,31 @@ class FlightTiltTest {
     }
 
     @Test
+    void aLowerMaxRollKeepsAFastRiddenTurnShallow() {
+        // The ridden pegasus: 7 degrees a tick at 0.5 blocks a tick, limited to 25.
+        FlightTilt tilt = new FlightTilt();
+        float worst = 0.0F;
+        for (int i = 0; i < 200; i++) {
+            tilt.tick(0.0D, 0.0D, 0.5D, 7.0F, true, 1.0F, FlightTilt.CRUISE_MAX_PITCH, 0.0F, 25.0F, NO_SWAY);
+            worst = Math.max(worst, Math.abs(tilt.roll(1.0F)));
+        }
+        assertTrue(Math.abs(tilt.roll(1.0F)) <= 25.01F, "settled " + tilt.roll(1.0F));
+        assertTrue(Math.abs(tilt.roll(1.0F)) > 20.0F, "settled " + tilt.roll(1.0F));
+        assertTrue(worst <= 25.0F * 1.2F, "worst " + worst);
+    }
+
+    @Test
+    void noMaxRollMeansNoBankButStillTheSway() {
+        FlightTilt tilt = new FlightTilt();
+        float widest = 0.0F;
+        for (int i = 0; i < 200; i++) {
+            tilt.tick(0.0D, 0.0D, 0.5D, 7.0F, true, 1.0F, FlightTilt.CRUISE_MAX_PITCH, 0.0F, 0.0F, i);
+            widest = Math.max(widest, Math.abs(tilt.roll(1.0F)));
+        }
+        assertTrue(widest > 1.0F && widest < 6.0F, "widest " + widest);
+    }
+
+    @Test
     void partialTicksInterpolateBetweenTwoTicks() {
         FlightTilt tilt = new FlightTilt();
         fly(tilt, 10, 0.0D, 0.5D, 5.0F, 1.0F);
