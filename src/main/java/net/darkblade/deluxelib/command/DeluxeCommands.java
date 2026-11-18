@@ -43,7 +43,7 @@ import java.util.Locale;
  *   <li>{@link #onRegisterCommands} — the SERVER dispatcher ({@code hitboxes} and {@code poise},
  *       toggles on {@link AttackHitbox}/{@link PoiseEvents}, plus {@code poise get} to read a mob's
  *       poise), gated to operators.</li>
- *   <li>{@link Client#onRegisterClientCommands} — the CLIENT-only dispatcher ({@code statuetune},
+ *   <li>{@link Client#onRegisterClientCommands} — the CLIENT-only dispatcher ({@code statuetune}, {@code tiltprobe},
  *       {@code riderpose}, {@code itempose}), unrestricted since each only affects local
  *       rendering/camera and is a no-op for anyone else.</li>
  * </ul>
@@ -201,6 +201,20 @@ public final class DeluxeCommands {
             event.getDispatcher().register(Commands.literal("deluxelib")
                     .then(Commands.literal("debug")
                             .then(statueTune)
+                            .then(Commands.literal("tiltprobe")
+                                    // Ridden, else aimed at, else nearest flying creature; again to stop.
+                                    .executes(ctx -> {
+                                        Component feedback = net.darkblade.deluxelib.client.render.FlightTiltProbe.toggle(null);
+                                        ctx.getSource().sendSuccess(() -> feedback, false);
+                                        return 1;
+                                    })
+                                    .then(Commands.argument("entity", ResourceArgument.resource(event.getBuildContext(), Registries.ENTITY_TYPE))
+                                            .executes(ctx -> {
+                                                EntityType<?> type = ResourceArgument.getEntityType(ctx, "entity").value();
+                                                Component feedback = net.darkblade.deluxelib.client.render.FlightTiltProbe.toggle(type);
+                                                ctx.getSource().sendSuccess(() -> feedback, false);
+                                                return 1;
+                                            })))
                             .then(Commands.literal("riderpose")
                                     // No bare execute: which mob's rider seat to tune must always be
                                     // named explicitly, so a session never bleeds onto a different mob.

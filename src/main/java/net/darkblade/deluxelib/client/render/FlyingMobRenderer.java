@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.darkblade.deluxelib.entity.AbstractFlyingEntity;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
@@ -43,6 +44,15 @@ public abstract class FlyingMobRenderer<T extends AbstractFlyingEntity, M extend
      */
     protected float getTiltPivotHeight(T entity) {
         return entity.getBbHeight() * 0.5F;
+    }
+
+    @Override
+    public void render(@NotNull T entity, float entityYaw, float partialTicks, @NotNull PoseStack poseStack,
+                       @NotNull MultiBufferSource buffer, int packedLight) {
+        super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+        if (FlightTiltProbe.isActive()) {
+            FlightTiltProbe.sample(entity, getModel(), getTiltPivotHeight(entity), partialTicks);
+        }
     }
 
     @Override

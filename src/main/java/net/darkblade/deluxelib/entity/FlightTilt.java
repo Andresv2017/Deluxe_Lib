@@ -101,6 +101,15 @@ public final class FlightTilt {
     private float climbSpeed;
     private float acceleration;
 
+    // The last tick's inputs and targets, kept only so they can be read back (FlightTiltProbe).
+    private boolean lastAirborne;
+    private float lastPitchAuthority;
+    private float lastMaxPitch;
+    private float lastExtraPitch;
+    private float lastPathWeight;
+    private float lastTargetPitch;
+    private float lastTargetRoll;
+
     /** {@link #tick(double, double, double, float, boolean, float, float, float, float)} with no extra pitch. */
     public void tick(double dx, double dy, double dz, float yawDelta, boolean airborne,
                      float pitchAuthority, float maxPitch, float time) {
@@ -130,6 +139,7 @@ public final class FlightTilt {
         float targetPitch = 0.0F;
         float targetRoll = 0.0F;
         float targetLook = 0.0F;
+        float alongPath = 0.0F;
         if (airborne) {
             float previousSpeed = this.forwardSpeed;
             this.forwardSpeed = lerp(SPEED_FOLLOW, this.forwardSpeed, (float) Math.sqrt(dx * dx + dz * dz));
@@ -141,7 +151,7 @@ public final class FlightTilt {
             targetRoll = MAX_ROLL * (float) Math.tanh(bank / MAX_ROLL)
                     + SWAY_ROLL * (float) Math.sin(time * SWAY_ROLL_RATE);
 
-            float alongPath = smoothstep((this.forwardSpeed - PATH_FADE_START) / (PATH_FADE_FULL - PATH_FADE_START));
+            alongPath = smoothstep((this.forwardSpeed - PATH_FADE_START) / (PATH_FADE_FULL - PATH_FADE_START));
             float climbAngle = alongPath * (float) Math.toDegrees(Math.atan2(this.climbSpeed,
                     Math.max(this.forwardSpeed, MIN_FORWARD_SPEED)));
             float accelPitch = clamp(-this.acceleration * ACCEL_PITCH_GAIN, -MAX_ACCEL_PITCH, MAX_ACCEL_PITCH);
@@ -156,6 +166,13 @@ public final class FlightTilt {
             this.climbSpeed = 0.0F;
             this.acceleration = 0.0F;
         }
+        this.lastAirborne = airborne;
+        this.lastPitchAuthority = pitchAuthority;
+        this.lastMaxPitch = maxPitch;
+        this.lastExtraPitch = extraPitch;
+        this.lastPathWeight = alongPath;
+        this.lastTargetPitch = targetPitch;
+        this.lastTargetRoll = targetRoll;
 
         this.rollSpeed += (targetRoll - this.roll) * ROLL_STIFFNESS - this.rollSpeed * ROLL_DAMPING;
         this.roll += this.rollSpeed;
@@ -192,6 +209,28 @@ public final class FlightTilt {
     public float look(float partialTick) {
         return lerp(partialTick, this.prevLook, this.look);
     }
+
+    // -----------------------------------------------------------------------
+    // Read-only state of the last tick, for measuring (FlightTiltProbe). Not for driving visuals.
+    // -----------------------------------------------------------------------
+    /** Smoothed yaw change, degrees per tick. */
+    public float turnRate() { return this.turnRate; }
+    /** Smoothed horizontal speed, blocks per tick. */
+    public float forwardSpeed() { return this.forwardSpeed; }
+    /** Smoothed vertical speed, blocks per tick. */
+    public float climbSpeed() { return this.climbSpeed; }
+    /** Smoothed change of forward speed, blocks per tick per tick. */
+    public float acceleration() { return this.acceleration; }
+    public boolean lastAirborne() { return this.lastAirborne; }
+    public float lastPitchAuthority() { return this.lastPitchAuthority; }
+    public float lastMaxPitch() { return this.lastMaxPitch; }
+    public float lastExtraPitch() { return this.lastExtraPitch; }
+    /** 0 to 1: how much of the climb angle counted, from the forward speed. */
+    public float lastPathWeight() { return this.lastPathWeight; }
+    /** What the pitch spring was pulling toward, degrees. */
+    public float lastTargetPitch() { return this.lastTargetPitch; }
+    /** What the roll spring was pulling toward, degrees. */
+    public float lastTargetRoll() { return this.lastTargetRoll; }
 
     private static float lerp(float t, float from, float to) {
         return from + t * (to - from);
