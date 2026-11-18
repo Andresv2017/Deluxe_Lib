@@ -177,6 +177,41 @@ class FlightTiltTest {
     }
 
     @Test
+    void risingStraightUpAfterATakeoffDoesNotThrowTheNoseBack() {
+        // The arpy: a take_off clip with the tilt off, rising 0.08 a tick with no forward speed,
+        // then cruise flight takes over while it is still rising.
+        FlightTilt tilt = new FlightTilt();
+        for (int i = 0; i < 30; i++) {
+            tilt.tick(0.0D, 0.08D, 0.0D, 0.0F, false, 1.0F, FlightTilt.CRUISE_MAX_PITCH, NO_SWAY);
+        }
+        float highest = 0.0F;
+        for (int i = 0; i < 40; i++) {
+            tilt.tick(0.0D, 0.08D, 0.01D, 0.0F, true, 1.0F, FlightTilt.CRUISE_MAX_PITCH, NO_SWAY);
+            highest = Math.max(highest, tilt.pitch(1.0F));
+        }
+        assertTrue(highest < 5.0F, "highest " + highest);
+    }
+
+    @Test
+    void hoveringWithALittleBobStaysLevel() {
+        FlightTilt tilt = new FlightTilt();
+        float widest = 0.0F;
+        for (int i = 0; i < 120; i++) {
+            tilt.tick(0.0D, 0.03D * Math.sin(i * 0.2D), 0.0D, 0.0F, true, 1.0F,
+                    FlightTilt.CRUISE_MAX_PITCH, NO_SWAY);
+            widest = Math.max(widest, Math.abs(tilt.pitch(1.0F)));
+        }
+        assertTrue(widest < 3.0F, "widest " + widest);
+    }
+
+    @Test
+    void theClimbAngleComesBackAsItPicksUpSpeed() {
+        FlightTilt tilt = new FlightTilt();
+        fly(tilt, 80, 0.1D, 0.2D, 0.0F, 1.0F);
+        assertTrue(tilt.pitch(1.0F) > 20.0F, "pitch " + tilt.pitch(1.0F));
+    }
+
+    @Test
     void partialTicksInterpolateBetweenTwoTicks() {
         FlightTilt tilt = new FlightTilt();
         fly(tilt, 10, 0.0D, 0.5D, 5.0F, 1.0F);

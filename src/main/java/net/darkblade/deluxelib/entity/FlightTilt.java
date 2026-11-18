@@ -70,6 +70,14 @@ public final class FlightTilt {
     private static final float CLIMB_FOLLOW = 0.12F;
     /** Below this horizontal speed the climb angle is measured against this, not against 0. */
     private static final float MIN_FORWARD_SPEED = 0.08F;
+    /**
+     * Between these horizontal speeds (blocks per tick) the climb angle fades in. Rising
+     * straight up out of a takeoff or bobbing in a hover is not flying along a path: measured
+     * as one, a 0.08 climb with no forward speed read as 45 degrees and threw the nose back to
+     * the limit the moment the takeoff clip let go.
+     */
+    private static final float PATH_FADE_START = 0.04F;
+    private static final float PATH_FADE_FULL = 0.15F;
 
     // Idle sway in straight flight: a slow roll and a slightly faster nod, a couple of degrees.
     private static final float SWAY_ROLL = 3.5F;
@@ -133,7 +141,8 @@ public final class FlightTilt {
             targetRoll = MAX_ROLL * (float) Math.tanh(bank / MAX_ROLL)
                     + SWAY_ROLL * (float) Math.sin(time * SWAY_ROLL_RATE);
 
-            float climbAngle = (float) Math.toDegrees(Math.atan2(this.climbSpeed,
+            float alongPath = smoothstep((this.forwardSpeed - PATH_FADE_START) / (PATH_FADE_FULL - PATH_FADE_START));
+            float climbAngle = alongPath * (float) Math.toDegrees(Math.atan2(this.climbSpeed,
                     Math.max(this.forwardSpeed, MIN_FORWARD_SPEED)));
             float accelPitch = clamp(-this.acceleration * ACCEL_PITCH_GAIN, -MAX_ACCEL_PITCH, MAX_ACCEL_PITCH);
             targetPitch = pitchAuthority * (clamp(climbAngle + accelPitch, -maxPitch, maxPitch)
@@ -186,6 +195,11 @@ public final class FlightTilt {
 
     private static float lerp(float t, float from, float to) {
         return from + t * (to - from);
+    }
+
+    private static float smoothstep(float t) {
+        float x = clamp(t, 0.0F, 1.0F);
+        return x * x * (3.0F - 2.0F * x);
     }
 
     private static float clamp(float value, float min, float max) {
