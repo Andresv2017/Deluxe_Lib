@@ -16,6 +16,10 @@ import org.jetbrains.annotations.NotNull;
  * the pose stack here (instead of a bone in the model) keeps the flight lean independent of the
  * keyframe animations, so authored poses never fight the physics-driven tilt.
  *
+ * <p>The lean turns about a pivot {@link #getTiltPivotHeight} blocks above the feet, roughly
+ * the middle of the body. Turning about the feet swung the whole creature sideways like a
+ * pendulum on every bank instead of rolling it about itself.
+ *
  * <p>Extend this instead of {@code MobRenderer} for any {@link AbstractFlyingEntity} (only
  * {@code getTextureLocation} is left to implement). If an axis looks inverted for a particular
  * rig, override {@link #setupRotations} and flip the sign.
@@ -32,13 +36,28 @@ public abstract class FlyingMobRenderer<T extends AbstractFlyingEntity, M extend
         super(context, model, shadowRadius);
     }
 
+    /**
+     * Blocks above the feet about which the flight lean turns. Default: half the hitbox height.
+     * Override when the body sits elsewhere in the flight pose (the cormorant's is 0.6); 0
+     * turns about the feet, as before this pivot existed.
+     */
+    protected float getTiltPivotHeight(T entity) {
+        return entity.getBbHeight() * 0.5F;
+    }
+
     @Override
     protected void setupRotations(@NotNull T entity, @NotNull PoseStack poseStack,
                                   float ageInTicks, float rotationYaw, float partialTicks) {
         super.setupRotations(entity, poseStack, ageInTicks, rotationYaw, partialTicks);
         float pitch = Mth.lerp(partialTicks, entity.prevFlightPitch, entity.flightPitch);
         float roll = Mth.lerp(partialTicks, entity.prevFlightRoll, entity.flightRoll);
+        if (pitch == 0.0F && roll == 0.0F) {
+            return;
+        }
+        float pivot = getTiltPivotHeight(entity);
+        poseStack.translate(0.0F, pivot, 0.0F);
         poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
         poseStack.mulPose(Axis.ZP.rotationDegrees(-roll));
+        poseStack.translate(0.0F, -pivot, 0.0F);
     }
 }

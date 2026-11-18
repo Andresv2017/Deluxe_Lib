@@ -61,10 +61,14 @@ import java.util.EnumSet;
  *
  * <h3>Visual Pitch/Roll</h3>
  * {@link #flightPitch} and {@link #flightRoll} are recalculated each tick on both sides. The
- * client derives them from the interpolated position deltas — deltaMovement is NOT synced for
- * mobs, so a client that read the server formula's inputs would always see ~0 and render the
- * flight rigidly level. Apply them in the renderer via
+ * client derives them from the interpolated position deltas through {@link FlightTilt} —
+ * deltaMovement is NOT synced for mobs, so a client that read the server formula's inputs would
+ * always see ~0 and render the flight rigidly level. The server keeps a rough approximation for
+ * code that reads them there. Apply them in the renderer via
  * {@code net.darkblade.deluxelib.client.render.FlyingMobRenderer} (or your own setupRotations).
+ * Tune with {@link #getFlightPitchAuthority()} (0 while a clip owns the body's pitch),
+ * {@link #getFlightMaxPitch()} and {@link #isFlightTiltActive()}; models can add secondary
+ * motion from {@link #flightTilt()}.
  */
 public abstract class AbstractFlyingEntity extends PathfinderMob {
 
@@ -106,15 +110,18 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
     // -----------------------------------------------------------------------
     // Visual rotation — read by the model each frame
     // -----------------------------------------------------------------------
+    /**
+     * Nose-up pitch and bank of the whole body, degrees. On the client they mirror
+     * {@link #flightTilt()} every tick (prev = the tilt at partial tick 0), so reading them, or
+     * zeroing them after {@code super.aiStep()} to drive your own lean, still works as before.
+     */
     public float flightPitch;
     public float prevFlightPitch;
     public float flightRoll;
     public float prevFlightRoll;
     private float smoothedVerticalSpeed;
-    // Smoothing state for tickClientRotation() — only ever written on the client.
-    private float clientYawRate;
-    private float clientVerticalSpeed;
-    private float clientHorizontalSpeed;
+    /** Client only: the spring-driven lean behind flightPitch/flightRoll. */
+    private final FlightTilt flightTilt = new FlightTilt();
 
     // -----------------------------------------------------------------------
     // Animation hysteresis — server-side only (play conditions are server-authoritative)
@@ -432,14 +439,16 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
     protected double getLandingApproachAltitude() { return 4.0; }
     /** Forward speed in blocks/tick during the powered descent toward the landing approach. */
     protected double getDescentForwardSpeed() { return 0.25; }
-    /** Extra nose-up pitch (degrees) blended in while landing — the flare that sells the touchdown. */
+    /** Extra nose-up pitch (degrees) blended in while landing — the flare that sells the touchdown.
+     * Scaled by {@link #getFlightPitchAuthority()}, so a landing clip that owns the pitch gets none. */
     protected float getFlarePitchUp() { return 12.0f; }
     /**
      * Whether the physics flight tilt (flightPitch/flightRoll) keeps applying during the takeoff
      * phase. Return false when an authored take_off animation owns the pose — the near-vertical
      * climb otherwise reads as full nose-up layered on top of the keyframes. The tilt then eases
      * to 0 while taking off and fades back in smoothly once the takeoff completes, so a renderer
-     * using FlyingMobRenderer needs no special handling.
+     * using FlyingMobRenderer needs no special handling. To drop only the pitch and keep the
+     * roll, return 0 from {@link #getFlightPitchAuthority()} while taking off instead.
      */
     protected boolean applyTiltDuringTakeoff() { return true; }
     /**
@@ -593,6 +602,8 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
             tickClientRotation();
             return;
         }
+        // Server: nothing renders here, and deltaMovement is the only input it has. This rough
+        // version is kept for subclasses that read flightPitch/flightRoll on the server.
         this.prevFlightPitch = this.flightPitch;
         this.prevFlightRoll = this.flightRoll;
 
@@ -630,44 +641,57 @@ public abstract class AbstractFlyingEntity extends PathfinderMob {
 
     /**
      * Client side: deltaMovement is not synced for mobs, so the server formula's inputs are ~0
-     * here and the model would fly rigidly level. Derive pitch from the actual per-tick position
-     * delta (climb/dive angle via atan2) and roll from the yaw turn rate, both smoothed so the
-     * jitter of interpolated positions doesn't shake the model.
+     * here and the model would fly rigidly level. {@link FlightTilt} works from the actual
+     * per-tick position and yaw changes instead, then flightPitch/flightRoll mirror it.
      */
     private void tickClientRotation() {
-        float targetPitch = 0f;
-        float targetRoll = 0f;
-        // isDeadOrDying mirrors the server branch: death animations own the corpse pose.
-        if (isFlying() && !this.isDeadOrDying() && (!isTakingOff() || applyTiltDuringTakeoff())) {
-            float vy = (float) (this.getY() - this.yo);
-            double dx = this.getX() - this.xo;
-            double dz = this.getZ() - this.zo;
-            float horiz = (float) Math.sqrt(dx * dx + dz * dz);
-            this.clientVerticalSpeed = Mth.lerp(0.2f, this.clientVerticalSpeed, vy);
-            this.clientHorizontalSpeed = Mth.lerp(0.2f, this.clientHorizontalSpeed, horiz);
-            if (this.clientHorizontalSpeed > 0.01f || Math.abs(this.clientVerticalSpeed) > 0.01f) {
-                // The 0.08 floor keeps atan2 from swinging to ±90° during near-vertical hovers.
-                targetPitch = (float) Math.toDegrees(
-                        Math.atan2(this.clientVerticalSpeed, Math.max(this.clientHorizontalSpeed, 0.08f)));
-                targetPitch = Mth.clamp(targetPitch, -50f, 50f);
-            }
-            if (isLanding()) {
-                targetPitch += getFlarePitchUp();
-            }
-            float yawDelta = Mth.wrapDegrees(this.getYRot() - this.yRotO);
-            this.clientYawRate = Mth.lerp(0.3f, this.clientYawRate, yawDelta);
-            float speedFactor = (float) Math.min(1.0, horiz * 4.0);
-            targetRoll = Mth.clamp(-this.clientYawRate * 12f * speedFactor, -55f, 55f);
-        } else {
-            this.clientYawRate = 0f;
-            this.clientVerticalSpeed = 0f;
-            this.clientHorizontalSpeed = 0f;
-        }
-        this.prevFlightPitch = this.flightPitch;
-        this.prevFlightRoll = this.flightRoll;
-        this.flightPitch = Mth.lerp(0.15f, this.flightPitch, targetPitch);
-        this.flightRoll = Mth.lerp(0.15f, this.flightRoll, targetRoll);
+        // Each creature sways out of step with the others.
+        float time = this.tickCount + (getId() * 37) % 400;
+        this.flightTilt.tick(this.getX() - this.xo, this.getY() - this.yo, this.getZ() - this.zo,
+                Mth.wrapDegrees(this.getYRot() - this.yRotO), isFlightTiltActive(),
+                Mth.clamp(getFlightPitchAuthority(), 0.0f, 1.0f), getFlightMaxPitch(),
+                isLanding() ? getFlarePitchUp() : 0.0f, time);
+        this.prevFlightPitch = this.flightTilt.pitch(0.0f);
+        this.prevFlightRoll = this.flightTilt.roll(0.0f);
+        this.flightPitch = this.flightTilt.pitch(1.0f);
+        this.flightRoll = this.flightTilt.roll(1.0f);
     }
+
+    /**
+     * The spring-driven lean, ticked on the client only (on the server it stays level). Models
+     * read {@link FlightTilt#rollLag} and {@link FlightTilt#look} from it for secondary motion:
+     * see {@code net.darkblade.deluxelib.client.model.PartLevelling}.
+     */
+    public FlightTilt flightTilt() {
+        return this.flightTilt;
+    }
+
+    /**
+     * Whether the body leans with the flight at all. False eases pitch and roll back to level.
+     * By default: flying, not riding, alive (death animations own the corpse pose), and not
+     * taking off when {@link #applyTiltDuringTakeoff()} says the take_off clip owns the pose.
+     * Client side.
+     */
+    protected boolean isFlightTiltActive() {
+        return isFlying() && !this.isPassenger() && !this.isDeadOrDying()
+                && (!isTakingOff() || applyTiltDuringTakeoff());
+    }
+
+    /**
+     * How much say the flight path has over the body's pitch, 0 to 1. Return 0 while the
+     * playing clip already holds the body's attitude (a dive or climb clip, an authored
+     * takeoff or landing): the path's pitch would otherwise be added on top and turn the body
+     * past vertical. The roll is unaffected. Evaluated every client tick, so it can depend on
+     * synced state; the change eases in through the spring. Default 1.
+     */
+    protected float getFlightPitchAuthority() { return 1.0f; }
+
+    /**
+     * The steepest the flight path may pitch the body right now, degrees. Evaluated every client
+     * tick, so it can vary by situation (steeper while swimming or diving, shallower for a
+     * heavy creature). Default {@link FlightTilt#CRUISE_MAX_PITCH}.
+     */
+    protected float getFlightMaxPitch() { return FlightTilt.CRUISE_MAX_PITCH; }
 
     // -----------------------------------------------------------------------
     // aiStep
