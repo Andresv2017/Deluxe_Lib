@@ -7,7 +7,10 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import com.mojang.logging.LogUtils;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 import java.util.EnumSet;
 import java.util.function.BiFunction;
@@ -54,7 +57,11 @@ public class GuardedMeleeAttackGoal extends Goal {
      *  still playing (ground truth) instead of relying purely on a guessed tick count. */
     private String[] attackAnimationNames = new String[0];
 
+    private @Nullable DirectionalMoveControl<?> ownMoveControl = null;
+    private boolean warnedForeignMoveControl = false;
+
     private static final int RAISE_GUARD_TICKS = 6;
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     public GuardedMeleeAttackGoal(@NotNull Mob mob, double speed) {
         if (!(mob instanceof Animatable<?> a)) {
@@ -66,11 +73,39 @@ public class GuardedMeleeAttackGoal extends Goal {
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
-    private @NotNull DirectionalMoveControl<?> moveControl() {
-        if (!(this.mob.getMoveControl() instanceof DirectionalMoveControl<?> mc)) {
-            throw new IllegalStateException(this.mob.getClass().getName() + " must use DirectionalMoveControl");
+    /**
+     * The mob's own move control. {@link Mob#getMoveControl()} returns the VEHICLE's control while
+     * the mob rides another Mob (grabbed by a cyclops, clamped by a lion...), so it is only read
+     * while unmounted and cached; while mounted the cached one is used. Never throws: a foreign
+     * control (another mod swapped it, or it was never resolved) just turns these calls into no-ops.
+     */
+    private @Nullable DirectionalMoveControl<?> moveControl() {
+        if (!this.mob.isPassenger()) {
+            if (this.mob.getMoveControl() instanceof DirectionalMoveControl<?> mc) {
+                this.ownMoveControl = mc;
+            } else if (!this.warnedForeignMoveControl) {
+                this.warnedForeignMoveControl = true;
+                LOGGER.warn("{} is not using a DirectionalMoveControl; guarded melee will not steer it",
+                        this.mob.getClass().getName());
+            }
         }
-        return mc;
+        return this.ownMoveControl;
+    }
+
+    private void setStrafeFacing(@Nullable LivingEntity target) {
+        DirectionalMoveControl<?> mc = this.moveControl();
+        if (mc != null) mc.setStrafeFacing(target);
+    }
+
+    private void faceTarget(@NotNull LivingEntity target) {
+        DirectionalMoveControl<?> mc = this.moveControl();
+        if (mc != null) mc.faceTarget(target);
+    }
+
+    /** Without a usable move control there is no facing gate: attack on reach alone. */
+    private boolean isFacing(@NotNull LivingEntity target, float toleranceDegrees) {
+        DirectionalMoveControl<?> mc = this.moveControl();
+        return mc == null || mc.isFacing(target, toleranceDegrees);
     }
 
     public @NotNull GuardedMeleeAttackGoal reach(float blocks) {
@@ -141,6 +176,11 @@ public class GuardedMeleeAttackGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        // Mounted (carried by another mob): the vehicle owns movement, so the chase/guard/engage
+        // dance can't run. The goal stops and restarts cleanly once the mob is dismounted.
+        if (this.mob.isPassenger()) {
+            return false;
+        }
         LivingEntity target = this.mob.getTarget();
         return target != null && target.isAlive();
     }
@@ -158,15 +198,19 @@ public class GuardedMeleeAttackGoal extends Goal {
         this.repathCooldown = 0;
         this.postAttackDelay = 0;
         this.recoveringFromAttack = false;
-        this.moveControl().setStrafeFacing(null);
+        this.setStrafeFacing(null);
         this.mob.setAggressive(true);
     }
 
     @Override
     public void stop() {
-        this.mob.getNavigation().stop();
+        // Like getMoveControl, getNavigation hands back the VEHICLE's navigation while mounted:
+        // stopping it would freeze whatever mob is carrying this one.
+        if (!this.mob.isPassenger()) {
+            this.mob.getNavigation().stop();
+        }
         this.phase = Phase.CHASE;
-        this.moveControl().setStrafeFacing(null);
+        this.setStrafeFacing(null);
         this.mob.setAggressive(false);
     }
 
@@ -186,13 +230,13 @@ public class GuardedMeleeAttackGoal extends Goal {
             this.guardElapsedTicks = RAISE_GUARD_TICKS;
             this.guardTicksRemaining = Math.max(this.guardTicksRemaining, RAISE_GUARD_TICKS + 10);
             this.mob.getNavigation().stop();
-            this.moveControl().setStrafeFacing(target);
+            this.setStrafeFacing(target);
             return;
         }
 
         this.mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
         if (this.phase == Phase.GUARD) {
-            this.moveControl().faceTarget(target);
+            this.faceTarget(target);
         }
 
         if (this.attackInterval > 0) this.attackInterval--;
@@ -232,7 +276,7 @@ public class GuardedMeleeAttackGoal extends Goal {
         this.guardElapsedTicks = quickReturn ? RAISE_GUARD_TICKS : 0;
         this.repathCooldown = 0;
         this.mob.getNavigation().stop();
-        this.moveControl().setStrafeFacing(target);
+        this.setStrafeFacing(target);
         this.strafeDir = this.mob.getRandom().nextBoolean() ? 1 : -1;
         int minTicks = quickReturn ? Math.max(1, this.minGuardTicks / 2) : this.minGuardTicks;
         int maxTicks = quickReturn ? Math.max(minTicks, this.maxGuardTicks / 2) : this.maxGuardTicks;
@@ -275,7 +319,7 @@ public class GuardedMeleeAttackGoal extends Goal {
         this.guardTicksRemaining--;
         if (this.guardTicksRemaining <= 0) {
             this.phase = Phase.ENGAGE;
-            this.moveControl().setStrafeFacing(null);
+            this.setStrafeFacing(null);
             this.repathCooldown = 0;
             return;
         }
@@ -283,7 +327,7 @@ public class GuardedMeleeAttackGoal extends Goal {
         double fleeDistance = this.guardDistance * 1.5;
         if (horizDistSqr > fleeDistance * fleeDistance) {
             this.phase = Phase.CHASE;
-            this.moveControl().setStrafeFacing(null);
+            this.setStrafeFacing(null);
             this.repathCooldown = 0;
             return;
         }
@@ -351,8 +395,8 @@ public class GuardedMeleeAttackGoal extends Goal {
             // here, and only release the swing once the body is aligned within tolerance. The
             // wait is 1-3 ticks at combat turn speed — invisible in game, but it's the difference
             // between a thrust that tracks its victim and one that whiffs a few degrees wide.
-            this.moveControl().faceTarget(target);
-            if (this.moveControl().isFacing(target, this.attackFacingToleranceDeg)) {
+            this.faceTarget(target);
+            if (this.isFacing(target, this.attackFacingToleranceDeg)) {
                 this.tryAttack(target);
             }
             return;
